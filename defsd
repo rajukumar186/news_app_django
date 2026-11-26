@@ -1,0 +1,62 @@
+[33m95000e7[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m changes some stock url
+[33mf9b8306[m rate limit only post
+[33mdd0c176[m update contact email
+[33m7143372[m update contact vies
+[33maddccc4[m id card update
+[33m3d6f44e[m id card update
+[33mf2c8c40[m location correct for weather
+[33m084bdb5[m trending news added v2
+[33mbb500c7[m trending news added v1
+[33me946dc1[m trending news added
+[33mcdd9193[m add google analytics
+[33m131c904[m add google analytics
+[33m595ee62[m message chat box v1
+[33mc3909cc[m message chat box
+[33m37399fe[m stock page update
+[33mc9c0408[m stock api dashbaord
+[33mdc2a625[m stock api dashbaord
+[33m02484d4[m error handling
+[33mbbcf3e1[m update home v1
+[33md60f90d[m update home
+[33m4985ceb[m home page changes
+[33m8c4d9a5[m superadmin
+[33mad46512[m add end block
+[33mbb237e4[m notification alert update
+[33m83d9c18[m notification status live
+[33ma639212[m stocks page update live
+[33ma59a603[m meadia file updates
+[33m3b3ea84[m inews api key
+[33m99c64e5[m inews_integrated and weather page update
+[33m4f3a042[m Add redis url
+[33m6944210[m Add redis dependency for cache backend
+[33m9a979fe[m gnews api v1
+[33m8b21814[m gnews api integrated
+[33m74b21e3[m gnews api integrated
+[33mb83ac57[m Add dj-database-url and psycopg2-binary to requirements
+[33m98efd44[m postgresql db update
+[33m1c385ad[m forget password with custom template
+[33m39ef5c3[m email body update
+[33m5759202[m this is news app v2
+[33med2d0bd[m Add custom password reset views, error handlers, and styled templates
+[33m540052b[m forget password update email
+[33m289bd41[m reset password form
+[33m21e150a[m Switch to Resend API email backend
+[33mca3d96a[m email code update v1
+[33m31dabba[m email template update
+[33mdf7934e[m html update varification email
+[33mbd21916[m email code update
+[33meeca2de[m email service activate
+[33m831db0b[m Add WhiteNoise for production static file serving
+[33m3bdc71e[m Add STATIC_ROOT for production deployment
+[33m7ee7d24[m Prepare Django app for production deployment
+[33me07a8eb[m '27thmarch'
+[33m0652720[m 'day26th'
+[33m9a9796d[m 'stage2'
+[33m694ef19[m My latest updates
+[33m2e7ddf5[m 'logoupdate'
+[33mf02eca8[m This is my final commit of version v1 of app
+[33maf93a49[m Update settings.py
+[33me0f8095[m Update settings.py
+[33m5535dbd[m Merge branch 'main' of https://github.com/rajukumar186/news_app_django
+[33md8e2dd4[m Initial commit
+[33mbf9c98d[m Initial Django commit
