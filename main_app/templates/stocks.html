@@ -80,6 +80,13 @@
         box-shadow: 0 0 0 4px rgba(19, 138, 99, 0.14);
     }
 
+    .stock-education-note {
+        margin: 10px 0 0;
+        color: var(--stock-muted);
+        font-size: 0.82rem;
+        line-height: 1.5;
+    }
+
     .stock-panel {
         min-width: 0;
         border: 1px solid var(--stock-border);
@@ -99,7 +106,8 @@
         gap: 16px;
     }
 
-    .stock-panel-heading { margin-bottom: 14px; }
+    .stock-panel-heading { margin-bottom: 14px;
+    display: None}
 
     .stock-panel-heading h2,
     .stock-section-heading h2,
@@ -154,12 +162,11 @@
     }
 
     .stock-ticker-viewport {
-        overflow-x: auto;
+        overflow: hidden;
         overscroll-behavior-x: contain;
         scrollbar-width: none;
-        scroll-snap-type: x mandatory;
-        scroll-behavior: smooth;
         touch-action: pan-x;
+        position: relative;
     }
 
     .stock-ticker-viewport::-webkit-scrollbar { display: none; }
@@ -168,6 +175,8 @@
         display: flex;
         gap: 12px;
         width: 100%;
+        transition: transform 0.6s ease;
+        will-change: transform;
     }
 
     .stock-ticker-item {
@@ -359,10 +368,11 @@
             <span class="stock-eyebrow">Markets</span>
             <h1 id="stock-dashboard-title">NSE market overview</h1>
             <p>A clear snapshot of key indices and today's market movement.</p>
+            
         </div>
-        <div class="stock-market-note">
-            <span class="stock-market-dot" aria-hidden="true"></span>
-            Live market data
+        <div class="stock-market-note" id="stock-market-status-pill">
+            <span class="stock-market-dot" id="stock-market-status-dot" aria-hidden="true"></span>
+            <span id="stock-market-status-text">{{ market_status|default:'Checking' }}</span>
         </div>
     </section>
 
@@ -503,6 +513,8 @@
             <text class="stock-chart-axis" x="980" y="270" text-anchor="end">15:30</text>
         </svg>
     </section>
+
+    <p class="stock-education-note">Disclaimer: this dashboard is meant for learning and market observation, not investment advice.</p>
 </div>
 {% endblock %}
 
@@ -522,79 +534,140 @@
             if (slides.length === 0) {
                 previousButton.disabled = true;
                 nextButton.disabled = true;
+                status.textContent = '0 of 0';
                 return;
             }
 
             const getVisibleCount = () => {
                 const firstSlide = slides[0];
-                const gap = Number.parseFloat(getComputedStyle(track).columnGap) || 0;
+                const gap = Number.parseFloat(getComputedStyle(track).gap) || 0;
                 return Math.max(1, Math.floor((viewport.clientWidth + gap) / (firstSlide.clientWidth + gap)));
             };
 
             const getSlideOffset = (index) => {
-                return slides[index].getBoundingClientRect().left -
-                    viewport.getBoundingClientRect().left + viewport.scrollLeft;
+                const slide = slides[index];
+                if (!slide) return 0;
+                return slide.offsetLeft;
             };
 
-            const updateSlider = () => {
+            const applySliderPosition = (index) => {
+                const offset = getSlideOffset(index);
+                track.style.transform = `translateX(-${offset}px)`;
                 const visibleCount = getVisibleCount();
                 const maxStart = Math.max(0, slides.length - visibleCount);
-                const currentStart = slides.reduce((closest, slide, index) => {
-                    return Math.abs(getSlideOffset(index) - viewport.scrollLeft) <
-                        Math.abs(getSlideOffset(closest) - viewport.scrollLeft) ? index : closest;
-                }, 0);
-                const boundedStart = Math.min(currentStart, maxStart);
+                const boundedIndex = Math.max(0, Math.min(index, maxStart));
 
-                previousButton.disabled = boundedStart === 0;
-                nextButton.disabled = boundedStart >= maxStart;
-                status.textContent = `${boundedStart + 1}–${Math.min(boundedStart + visibleCount, slides.length)} of ${slides.length}`;
+                previousButton.disabled = boundedIndex === 0;
+                nextButton.disabled = boundedIndex >= maxStart;
+                status.textContent = `${boundedIndex + 1}–${Math.min(boundedIndex + visibleCount, slides.length)} of ${slides.length}`;
             };
 
             const moveSlider = (direction) => {
                 const visibleCount = getVisibleCount();
                 const maxStart = Math.max(0, slides.length - visibleCount);
-                const currentStart = slides.reduce((closest, slide, index) => {
-                    return Math.abs(getSlideOffset(index) - viewport.scrollLeft) <
-                        Math.abs(getSlideOffset(closest) - viewport.scrollLeft) ? index : closest;
-                }, 0);
-                const nextStart = Math.max(0, Math.min(currentStart + direction, maxStart));
-
-                viewport.scrollTo({
-                    left: getSlideOffset(nextStart),
-                    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-                });
+                const currentIndex = Math.max(0, Math.min(
+                    Math.round(Math.abs(parseFloat(track.style.transform.replace(/[^\d.-]/g, '')) || 0) / Math.max(1, slides[0].offsetWidth + (Number.parseFloat(getComputedStyle(track).gap) || 0))),
+                    maxStart
+                ));
+                const nextIndex = Math.max(0, Math.min(currentIndex + direction, maxStart));
+                applySliderPosition(nextIndex);
             };
 
             previousButton.onclick = () => moveSlider(-1);
             nextButton.onclick = () => moveSlider(1);
-            viewport.onscroll = updateSlider;
-            window.onresize = updateSlider;
-            updateSlider();
+            window.onresize = () => applySliderPosition(
+                Math.max(0, Math.min(
+                    Math.round(Math.abs(parseFloat(track.style.transform.replace(/[^\d.-]/g, '')) || 0) / Math.max(1, slides[0].offsetWidth + (Number.parseFloat(getComputedStyle(track).gap) || 0))),
+                    Math.max(0, slides.length - getVisibleCount())
+                ))
+            );
+            applySliderPosition(0);
+
+            if (!viewport.dataset.autoSliderBound) {
+                viewport.dataset.autoSliderBound = 'true';
+                setInterval(() => {
+                    if (!document.body.contains(viewport)) return;
+                    const slidesNow = Array.from(track.querySelectorAll('.stock-ticker-item'));
+                    if (slidesNow.length <= 1) return;
+                    const visibleCount = getVisibleCount();
+                    const maxStart = Math.max(0, slidesNow.length - visibleCount);
+                    const currentTransform = parseFloat(track.style.transform.replace(/[^\d.-]/g, '')) || 0;
+                    const currentIndex = Math.round(Math.abs(currentTransform) / Math.max(1, slidesNow[0].offsetWidth + (Number.parseFloat(getComputedStyle(track).gap) || 0)));
+                    const nextIndex = currentIndex >= maxStart ? 0 : currentIndex + 1;
+                    applySliderPosition(nextIndex);
+                }, 2500);
+            }
         }
 
         // --- 5-SECOND AUTO REFRESH POLLER ---
+        function createTickerCard(item) {
+            const article = document.createElement('article');
+            article.className = 'stock-ticker-item';
+
+            const nameEl = document.createElement('div');
+            nameEl.className = 'stock-ticker-name';
+            nameEl.textContent = item.name;
+
+            const quote = document.createElement('div');
+            quote.className = 'stock-ticker-quote';
+
+            const priceEl = document.createElement('span');
+            priceEl.textContent = `₹${item.price}`;
+
+            const changeEl = document.createElement('span');
+            const numericChange = Number(item.change) || 0;
+            changeEl.className = `stock-ticker-change ${numericChange >= 0 ? 'price-up' : 'price-down'}`;
+            changeEl.textContent = `${numericChange >= 0 ? '+' : ''}${numericChange}%`;
+
+            quote.appendChild(priceEl);
+            quote.appendChild(changeEl);
+            article.appendChild(nameEl);
+            article.appendChild(quote);
+
+            return article;
+        }
+
+        function createMoverRow(item, isPositive) {
+            const row = document.createElement('div');
+            row.style.display = 'flex';
+            row.style.justifyContent = 'space-between';
+            row.style.alignItems = 'center';
+            row.style.fontSize = '0.9rem';
+            row.style.fontWeight = '700';
+
+            const nameEl = document.createElement('span');
+            nameEl.textContent = item.name;
+
+            const rightSide = document.createElement('div');
+            rightSide.style.textAlign = 'right';
+
+            const priceEl = document.createElement('span');
+            priceEl.textContent = `₹${item.price}`;
+
+            const changeEl = document.createElement('span');
+            changeEl.className = isPositive ? 'price-up' : 'price-down';
+            changeEl.style.marginLeft = '8px';
+            changeEl.textContent = `${isPositive ? '+' : ''}${item.change}%`;
+
+            rightSide.appendChild(priceEl);
+            rightSide.appendChild(changeEl);
+            row.appendChild(nameEl);
+            row.appendChild(rightSide);
+
+            return row;
+        }
+
         async function pollStockUpdates() {
             try {
                 // 1. Fetch Ticker Live Data
                 const resLive = await fetch('/api/stock-live/');
                 if (resLive.ok) {
                     const dataLive = await resLive.json();
-                    let html = '';
+                    const fragment = document.createDocumentFragment();
                     dataLive.ticker_data.forEach(item => {
-                        const isUp = item.change > 0;
-                        html += `
-                            <article class="stock-ticker-item">
-                                <div class="stock-ticker-name">${item.name}</div>
-                                <div class="stock-ticker-quote">
-                                    <span>₹${item.price}</span>
-                                    <span class="stock-ticker-change ${isUp ? 'price-up' : 'price-down'}">
-                                        ${isUp ? '+' : ''}${item.change}%
-                                    </span>
-                                </div>
-                            </article>
-                        `;
+                        fragment.appendChild(createTickerCard(item));
                     });
-                    track.innerHTML = html;
+                    track.replaceChildren(fragment);
                     initSlider();
                 }
 
@@ -603,33 +676,24 @@
                 if (resMovers.ok) {
                     const dataMovers = await resMovers.json();
                     if (dataMovers.status === 'success') {
-                        let gainersHtml = '<div style="display: flex; flex-direction: column; gap: 10px;">';
-                        dataMovers.gainers.forEach(item => {
-                            gainersHtml += `
-                                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.9rem; font-weight: 700;">
-                                    <span>${item.name}</span>
-                                    <div style="text-align: right;">
-                                        <span>₹${item.price}</span>
-                                        <span class="price-up" style="margin-left: 8px;">+${item.change}%</span>
-                                    </div>
-                                </div>`;
-                        });
-                        gainersHtml += '</div>';
-                        document.getElementById('top-gainers-list').innerHTML = gainersHtml;
+                        const gainersContainer = document.getElementById('top-gainers-list');
+                        const losersContainer = document.getElementById('top-losers-list');
 
-                        let losersHtml = '<div style="display: flex; flex-direction: column; gap: 10px;">';
-                        dataMovers.losers.forEach(item => {
-                            losersHtml += `
-                                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.9rem; font-weight: 700;">
-                                    <span>${item.name}</span>
-                                    <div style="text-align: right;">
-                                        <span>₹${item.price}</span>
-                                        <span class="price-down" style="margin-left: 8px;">${item.change}%</span>
-                                    </div>
-                                </div>`;
-                        });
-                        losersHtml += '</div>';
-                        document.getElementById('top-losers-list').innerHTML = losersHtml;
+                        if (gainersContainer) {
+                            const gainersFragment = document.createDocumentFragment();
+                            dataMovers.gainers.forEach(item => {
+                                gainersFragment.appendChild(createMoverRow(item, true));
+                            });
+                            gainersContainer.replaceChildren(gainersFragment);
+                        }
+
+                        if (losersContainer) {
+                            const losersFragment = document.createDocumentFragment();
+                            dataMovers.losers.forEach(item => {
+                                losersFragment.appendChild(createMoverRow(item, false));
+                            });
+                            losersContainer.replaceChildren(losersFragment);
+                        }
                     }
                 }
             } catch (err) {

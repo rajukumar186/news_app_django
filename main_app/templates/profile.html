@@ -8,34 +8,45 @@
     /* --- Main Layout: Flex Row --- */
     .profile-page-wrapper {
         display: flex;
-        flex-direction: row; /* Aligns sections side-by-side */
+        flex-direction: row;
         gap: 30px;
-        align-items: flex-start; /* Prevents cards from stretching vertically */
+        align-items: flex-start;
         padding: 20px 0;
-        width: 100%;
+        width: min(100%, 1400px);
+        max-width: 100%;
+        margin: 0 auto;
+        box-sizing: border-box;
     }
 
-    /* Left Section: Upload (Flexible) */
+    .profile-page-wrapper > * {
+        margin: 0;
+    }
+
     .upload-card {
-        flex: 1; /* Grows to fill available space */
+        flex: 1 1 0;
+        min-width: 0;
         background: var(--card-bg);
         padding: 30px;
-        border-radius: 12px;
+        margin: 15px;
+        border-radius: 0px;
         border: 1px solid var(--border-color);
         box-shadow: 0 4px 15px var(--shadow);
+        box-sizing: border-box;
     }
 
-    /* Right Section: Profile Card (Fixed Width) */
     .profile-sidebar {
-        flex: 0 0 380px; /* Stays exactly 380px wide */
+        flex: 0 0 380px;
+        max-width: 100%;
         background: var(--card-bg);
-        border-radius: 12px;
+        border-radius: 0;
         overflow: hidden;
-        margin-top:20px;
+        margin-top: 20px;
+        margin: 15px;
         box-shadow: 0 4px 15px var(--shadow);
         border: 1px solid var(--border-color);
-        position: sticky;
-        top: 100px; /* Sticks to top when scrolling base.html */
+        position: relative;
+        top: auto;
+        box-sizing: border-box;
     }
 
     /* --- UI Components --- */
@@ -61,7 +72,8 @@
 
     .profile-info {
         padding: 20px;
-        text-align: center;
+        text-align: left;
+        margin: 10px;
     }
 
     .profile-details {
@@ -75,6 +87,7 @@
     .detail-item {
         display: flex;
         justify-content: space-between;
+        align-items: center;
         padding: 10px 0;
         border-bottom: 1px solid var(--border-color);
         font-size: 0.9rem;
@@ -83,8 +96,43 @@
     .detail-item:last-child { border-bottom: none; }
 
     .detail-item .label {
+        text-align: right;
         font-weight: 700;
         color: var(--primary-color);
+    }
+
+    /* --- Paragraph-like Input Styling --- */
+    .detail-item input {
+        width: 60%;
+        padding: 2px 4px;
+        border-radius: 0;
+        border: none;
+        background: transparent;
+        color: var(--text-main);
+        font-size: 0.9rem;
+        font-family: inherit;
+        text-align: right;
+        box-sizing: border-box;
+        outline: none;
+        pointer-events: none; /* Uneditable by default until edit mode activates */
+    }
+
+    /* When editing mode is active, enable input and give it a subtle editable underline look */
+    .editing-mode .detail-item input {
+        pointer-events: auto;
+        /* background: var(--card-bg);  */
+        padding: 4px 8px;
+        text-align: left;
+
+    }
+    .profile-info h1,p { 
+        text-align: left;
+        
+}
+
+    .editing-mode .detail-item input:focus {
+        border-color: var(--primary-color);
+        box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.1);
     }
 
     /* --- Form Styling --- */
@@ -116,16 +164,135 @@
         transition: opacity 0.2s;
     }
 
-    /* --- Responsive Fix: Stack on Mobile --- */
-    @media (max-width: 1024px) {
+    .profile-edit-actions {
+        display: none; 
+        gap: 10px;
+        margin-top: 15px;
+    }
+
+    .profile-edit-actions button,
+    .profile-edit-actions .secondary-btn {
+        flex: 1;
+        min-height: 40px;
+        border-radius: 4px;
+        border: none;
+        cursor: pointer;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.85rem;
+    }
+
+    .profile-edit-actions button {
+        background: var(--primary-color);
+        color: white;
+    }
+
+    .profile-edit-actions .secondary-btn {
+        background: transparent;
+        color: var(--text-main);
+        border: 1px solid var(--border-color);
+        text-decoration: none;
+    }
+
+    .profile-action-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin-top: 20px;
+        width: 100%;
+    }
+
+    .profile-action-btn,
+    .profile-action-link {
+        width: 100%;
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-decoration: none;
+        font-weight: 700;
+        font-size: 0.9rem;
+        padding: 12px 16px;
+        border-radius: 10px;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+        word-break: break-word;
+    }
+
+    .profile-action-btn {
+        background: transparent;
+        color: var(--text-main);
+        border: 1px solid var(--border-color);
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+        cursor: pointer;
+    }
+
+    .profile-action-link {
+        background: var(--primary-color);
+        color: #fff;
+        border: 1px solid rgba(239, 68, 68, 0.2);
+        box-shadow: 0 6px 16px rgba(239, 68, 68, 0.22);
+    }
+
+    .profile-action-link.pending {
+        background: #fff;
+        color: #f59e0b;
+        border: 1px solid #f59e0b;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    }
+
+    @media (max-width: 1100px) {
         .profile-page-wrapper {
             flex-direction: column;
+            gap: 20px;
         }
+
         .profile-sidebar {
-            flex: none;
+            flex: 1 1 auto;
             width: 100%;
-            order: -1; /* Shows profile info first on mobile */
+            order: -1;
             position: static;
+            margin: 0;
+        }
+
+        .upload-card {
+            width: 100%;
+            margin: 0;
+        }
+    }
+
+    @media (max-width: 640px) {
+        .upload-card {
+            padding: 18px 16px;
+        }
+
+        .profile-sidebar {
+            margin-top: 0;
+        }
+
+        .profile-banner {
+            height: 80px;
+        }
+
+        .profile-picture-wrapper {
+            margin-top: -42px;
+        }
+
+        .profile-img {
+            width: 82px;
+            height: 82px;
+        }
+
+        .detail-item {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 4px;
+        }
+
+        .detail-item input {
+            width: 100%;
+            text-align: left;
         }
     }
 </style>
@@ -134,56 +301,87 @@
 {% block content %}
 <div class="profile-page-wrapper">
     
-   
-    <aside class="profile-sidebar">
-        <div class="profile-banner"></div>
+    <aside class="profile-sidebar" id="profile-sidebar-container">
+        <div class="profile-banner">
 
+        </div> 
         <div class="profile-picture-wrapper">
             <img src="https://ui-avatars.com/api/?name={{ user.username }}&background=random&size=128" 
                  alt="Profile" class="profile-img">
         </div>
 
         <div class="profile-info">
-            <h1 style="font-size: 1.5rem; color: var(--text-main); font-weight: 800;">
+            <h1 style="font-size: 1.5rem; color: var(--text-main); font-weight: 800;" id="display-name">
                 {{ user.first_name|default:user.username }}
             </h1>
             <p style="color: var(--text-muted); font-size: 0.9rem;">
                 Member since {{ user.date_joined|date:"F Y" }}
             </p>
 
-            <div class="profile-details">
-                <div class="detail-item">
-                    <span class="label">Username</span>
-                    <span>{{ user.username }}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="label">Email</span>
-                    <span>{{ user.email|default:"Not provided" }}</span>
-                </div>
-                <div class="detail-item">
-                    <span class="label">Account</span>
-                    <span>{% if user.is_staff %}Staff{% else %}Standard{% endif %}</span>
-                </div>
-            </div>
+            <!-- Inline Profile Edit Form Wrapper -->
+            <form method="post" class="profile-edit-form">
+                {% csrf_token %}
+                <input type="hidden" name="profile_submit" value="1">
 
-            <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 20px;">
-                {% if user_card and user_card.is_approved %}
-                    <a href="{% url 'view_id_card' card_id=user_card.id %}" style="display: inline-flex; align-items: center; justify-content: center; background: var(--primary-color); color: #fff; text-decoration: none; font-weight: 700; font-size: 0.9rem; padding: 12px 16px; border-radius: 10px; box-shadow: 0 6px 16px rgba(239, 68, 68, 0.22); border: 1px solid rgba(239, 68, 68, 0.2); transition: transform 0.2s ease, box-shadow 0.2s ease;">
-                        View ID card
-                    </a>
-                {% elif user_card %}
-                    <a href="#" style="display: inline-flex; align-items: center; justify-content: center; background: #fff; color: #f59e0b; text-decoration: none; font-weight: 700; font-size: 0.9rem; padding: 12px 16px; border-radius: 10px; border: 1px solid #f59e0b; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06); transition: transform 0.2s ease, box-shadow 0.2s ease;">
-                        Pending Approval
-                    </a>
-                {% else %}
-                    <a href="{% url 'create_id_card' %}" style="display: inline-flex; align-items: center; justify-content: center; background: var(--primary-color); color: #fff; text-decoration: none; font-weight: 700; font-size: 0.9rem; padding: 12px 16px; border-radius: 10px; box-shadow: 0 6px 16px rgba(239, 68, 68, 0.22); border: 1px solid rgba(239, 68, 68, 0.2); transition: transform 0.2s ease, box-shadow 0.2s ease;">
-                        Apply for ID card
-                    </a>
+                <div class="profile-details" id="profile-summary">
+                    <div class="detail-item">
+                        <span class="label">First Name</span>
+                        {{ profile_form.first_name }}
+                    </div>
+                    <div class="detail-item">
+                        <span class="label">Last Name</span>
+                        {{ profile_form.last_name }}
+                    </div>
+                    <div class="detail-item">
+                        <span class="label">Email</span>
+                        {{ profile_form.email }}
+                    </div>
+                    <div class="detail-item">
+                        <span class="label">Username</span>
+                        <span style="color: var(--text-main); font-size: 0.9rem;">{{ user.username }}</span>
+                    </div>
+                    <div class="detail-item">
+                        <span class="label">Account</span>
+                        <span style="color: var(--text-main); font-size: 0.9rem;">{% if user.is_staff %}Staff{% else %}Standard{% endif %}</span>
+                    </div>
+                </div>
+
+                {% if profile_form.errors %}
+                    <div style="color: #dc2626; font-size: 0.8rem; margin-bottom: 10px;">
+                        {{ profile_form.errors }}
+                    </div>
                 {% endif %}
-            </div>
+
+                <!-- Action buttons and edit toggles -->
+                <div class="profile-action-stack" id="profile-action-stack">
+                    <button type="button" id="toggle-profile-edit" class="profile-action-btn">
+                        Edit Profile
+                    </button>
+
+                    {% if user_card and user_card.is_approved %}
+                        <a href="{% url 'view_id_card' card_id=user_card.id %}" class="profile-action-link">
+                            View ID card
+                        </a>
+                    {% elif user_card %}
+                        <a href="#" class="profile-action-link pending">
+                            Pending Approval
+                        </a>
+                    {% else %}
+                        <a href="{% url 'create_id_card' %}" class="profile-action-link">
+                            Apply for ID card
+                        </a>
+                    {% endif %}
+                </div>
+
+                <div class="profile-edit-actions" id="profile-edit-actions">
+                    <button type="submit">Save Changes</button>
+                    <a href="{% url 'profile' %}" class="secondary-btn">Cancel</a>
+                </div>
+            </form>
         </div>
     </aside>
-     {% if user.is_authenticated and user.is_superuser %}
+
+    {% if user.is_authenticated and user.is_superuser %}
      <section class="upload-card">
          <h3 style="margin-bottom: 25px; font-weight: 800; color: var(--text-main);">
              Post a New Clip
@@ -197,4 +395,35 @@
      {% endif %}
 
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const toggleBtn = document.getElementById('toggle-profile-edit');
+        const editActions = document.getElementById('profile-edit-actions');
+        const sidebarContainer = document.getElementById('profile-sidebar-container');
+        const idCardLink = document.querySelector('.profile-action-link');
+
+        let isEditing = false;
+
+        if (toggleBtn) {
+            toggleBtn.addEventListener('click', function () {
+                isEditing = !isEditing;
+                
+                if (isEditing) {
+                    sidebarContainer.classList.add('editing-mode');
+                    editActions.style.display = 'flex';
+                    if (idCardLink) idCardLink.style.display = 'none';
+                    toggleBtn.textContent = 'Cancel Edit';
+                } else {
+                    sidebarContainer.classList.remove('editing-mode');
+                    editActions.style.display = 'none';
+                    if (idCardLink) idCardLink.style.display = 'inline-flex';
+                    toggleBtn.textContent = 'Edit Profile';
+                }
+            });
+        }
+    });
+</script>
 {% endblock %}

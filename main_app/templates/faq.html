@@ -29,6 +29,7 @@
 
     .faq-category {
         margin-bottom: 35px;
+        margin:15px;
     }
 
     .faq-category h3 {
@@ -42,7 +43,7 @@
     .faq-item {
         background: var(--card-bg);
         border: 1px solid var(--border-color);
-        border-radius: 10px;
+        border-radius: 0;
         margin-bottom: 12px;
         overflow: hidden;
         transition: border-color 0.3s;
@@ -91,10 +92,11 @@
     .manual-card {
         background: var(--card-bg);
         border: 1px solid var(--border-color);
-        border-radius: 12px;
+        border-radius: 0;
         padding: 30px;
         text-align: center;
         margin-top: 50px;
+        margin: 15px;
     }
 
     .manual-card h4 {
@@ -112,7 +114,7 @@
         background: var(--primary-color);
         color: white;
         padding: 12px 25px;
-        border-radius: 8px;
+        border-radius: 0;
         text-decoration: none;
         font-weight: 700;
         transition: opacity 0.3s;
@@ -200,7 +202,7 @@
     <div class="manual-card">
         <h4>Need More Detailed Guidance?</h4>
         <p>Explore our complete platform handbook for deep-dive tutorials on all features.</p>
-        <a href="#" class="btn-manual"><i class="fas fa-download"></i> Download User Manual (PDF)</a>
+        <a href="{% url 'user_manual' %}" class="btn-manual" target="_blank"><i class="fas fa-download"></i> Open User Manual</a>
     </div>
 </div>
 

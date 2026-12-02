@@ -10,7 +10,7 @@ from django.contrib import messages
 from django.conf import settings
 from ipware import get_client_ip
 import ipinfo
-from .forms import VideoUploadForm
+from .forms import VideoUploadForm, ProfileEditForm
 from django.core.mail import send_mail 
 from django.contrib.auth.tokens import default_token_generator 
 from django.contrib.auth.decorators import login_required,user_passes_test 
@@ -26,23 +26,22 @@ from .forms import SignupEmailForm  # The form we discussed
 from .utils import send_verification_invite,send_password_reset_email # Your email function  
 from django.contrib.auth.models import User 
 from django.contrib.sites.shortcuts import get_current_site
-from django.contrib.auth import login as auth_login
+from django.contrib.auth import login as auth_login, logout
+from django.contrib.auth import views as auth_views
 from django.contrib.auth.views import PasswordResetConfirmView
 from django.urls import reverse_lazy
 from django.core.cache import cache
 from django.contrib.auth.views import PasswordResetDoneView 
 import yfinance as yf
 from .models import VisitorLog, VideoPost, Promotion, ContactMessage, NewsPost, IDCard, SiteNotice, AdminReplyMessage
+from chat.models import ChatRoom
 from django.views.decorators.http import require_POST, require_safe
 from django.forms import modelform_factory
 from django.apps import apps
 from django.contrib.admin.views.decorators import staff_member_required
 from datetime import datetime, timedelta
 import pytz
-from django_ratelimit.decorators import ratelimit
-
-
-
+from django_ratelimit.decorators import ratelimit 
 
 GNEWS_CACHE_KEY = 'gnews_top_headlines'
 INEWS_CACHE_KEY='inews_top_headlines'
@@ -74,7 +73,22 @@ def superuser_required(view_func):
 
 @superuser_required
 def custom_super_admin_dashboard(request):
-    # Dynamically fetch counts for all models
+    chat_rooms = ChatRoom.objects.all().order_by('-last_ping_at', '-created_at')
+    pending_chat_requests = chat_rooms.filter(is_pending=True)
+    active_chat_user = request.GET.get('user')
+    initial_chat_messages = []
+
+    if active_chat_user:
+        room_id = active_chat_user.replace('@', '_').replace('.', '_')
+        try:
+            room = ChatRoom.objects.get(room_id=room_id)
+            room.is_pending = False
+            room.unread_by_admin = 0
+            room.save(update_fields=['is_pending', 'unread_by_admin'])
+            initial_chat_messages = room.messages.all().order_by('timestamp')
+        except ChatRoom.DoesNotExist:
+            pass
+
     context = {
             'total_users': User.objects.count(),
             'pending_promos': Promotion.objects.filter(is_active=False).count(),
@@ -85,7 +99,11 @@ def custom_super_admin_dashboard(request):
             'unique_visitors': MODEL_MAP['visitors'].objects.values('ip_address').distinct().count(),
             'counts' : {
                     name: model.objects.count() for name, model in MODEL_MAP.items()
-                }
+                },
+            'chat_rooms': chat_rooms,
+            'pending_chat_requests': pending_chat_requests,
+            'active_chat_user': active_chat_user,
+            'initial_chat_messages': initial_chat_messages,
         }
     
     return render(request, 'admin/custom_dashboard.html', {'context': context})
@@ -159,30 +177,57 @@ def dynamic_model_delete(request, model_name, pk):
  
  
   
+class AjaxLoginView(auth_views.LoginView):
+    template_name = 'login.html'
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.method == 'GET' and request.headers.get('X-Requested-With') != 'XMLHttpRequest':
+            return redirect('home')
+        return super().dispatch(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        auth_login(self.request, form.get_user())
+        if self.request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({
+                'success': True,
+                'message': 'Login successful.',
+                'redirect': reverse_lazy('home')
+            })
+        return super().form_valid(form)
+
+    def form_invalid(self, form):
+        if self.request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return JsonResponse({
+                'success': False,
+                'errors': form.errors.get_json_data() if hasattr(form.errors, 'get_json_data') else form.errors
+            }, status=400)
+        return super().form_invalid(form)
+
+
 def password_reset_request(request):
+    if request.method == "GET":
+        if request.headers.get('X-Requested-With') != 'XMLHttpRequest':
+            return redirect('home')
     if request.method == "POST":
-        email = (request.POST.get('email') or '').strip().lower()
-        client_ip = request.META.get('REMOTE_ADDR', 'unknown')
-        rate_limit_key = f"password_reset:{client_ip}:{email}"
-
-        # Rate limit only on form submission
-        if cache.get(rate_limit_key):
-            messages.error(
-                request,
-                "Too many password reset requests. Please wait 5 minutes before trying again."
-            )
-            return render(request, 'user/password_reset.html', {'email': email})
-
-        user = User.objects.filter(email__iexact=email).first()
-
+        email = request.POST.get('email')
+        user = User.objects.filter(email=email).first()
+        
         if user:
-            cache.set(rate_limit_key, True, 300)  # 5 minutes
             send_password_reset_email(request, user)
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({
+                    'success': True,
+                    'message': 'Password reset email sent successfully.'
+                })
             return redirect("password_reset_done")
-
-        cache.set(rate_limit_key, True, 60)  # short throttle for invalid email attempts
-        messages.error(request, "No user found with this email address.")
-
+        else:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({
+                    'success': False,
+                    'error': 'No user found with this email address.'
+                }, status=400)
+            messages.error(request, "No user found with this email address.")
+        
     return render(request, 'user/password_reset.html')
 
 def password_reset_done(request):
@@ -221,20 +266,20 @@ def signup_view(request):
     '''
     This method is updated using ai
     '''
+    if request.method == 'GET':
+        if request.headers.get('X-Requested-With') != 'XMLHttpRequest':
+            return redirect('home')
     if request.method == 'POST':
         form = SignupEmailForm(request.POST)
         if form.is_valid():
             email = form.cleaned_data.get('email')
-            email=email.lower()  # Normalize email to lowercase
             
-            # Safely check if a user with this email already exists
             user = User.objects.filter(email=email).first()
             
             if user is None:
-                # Create the user with username EXACTLY matching the email
                 user = User.objects.create(
                     email=email,
-                    username=email,  # <-- Username and email are identical
+                    username=email,
                     is_active=False
                 )
                 created = True
@@ -246,19 +291,41 @@ def signup_view(request):
                     send_verification_invite(request,user)
                 except Exception as e:
                     print(f"DEBUG - Email sending failed: {e}")
+                    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                        return JsonResponse({
+                            'success': False,
+                            'error': 'Could not send verification email. Please try again.'
+                        }, status=400)
                     messages.error(request, "Could not send verification email. Please try again.")
                     return render(request, 'user/signup.html', {'form': form})
                 
+                if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                    return JsonResponse({
+                        'success': True,
+                        'message': f'A verification email has been sent to {email}. Please check your inbox.'
+                    })
                 return render(request, 'user/signup_done.html', {'email': email})
             else:
-                messages.error(request, "This email is already verified. Please log in.")
+                message = "This email is already verified. Please log in."
+                if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                    return JsonResponse({
+                        'success': False,
+                        'error': message
+                    }, status=400)
+                messages.error(request, message)
                 return render(request, 'user/signup.html', {
                     'form': form, 
-                    'error': "This email is already verified. Please log in."
+                    'error': message
                 })
+        else:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({
+                    'success': False,
+                    'error': 'Please enter a valid email address.'
+                }, status=400)
     else:
         form = SignupEmailForm()
-        
+    
     return render(request, 'user/signup.html', {'form': form})
 
 def set_password_confirm(request, uidb64, token):
@@ -275,6 +342,11 @@ def set_password_confirm(request, uidb64, token):
             confirm_password = request.POST.get('confirm_password')
 
             if password != confirm_password:
+                if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                    return JsonResponse({
+                        'success': False,
+                        'error': 'Passwords do not match. Please try again.'
+                    }, status=400)
                 return render(request, 'user/set_password_form.html', {
                     'error': "Passwords do not match. Please try again."
                 })
@@ -282,6 +354,11 @@ def set_password_confirm(request, uidb64, token):
             user.is_active = True # Activate the user now
             user.save()
             auth_login(request, user)
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({
+                    'success': True,
+                    'message': 'Password reset successfully.'
+                })
             return redirect('home')
         
         return render(request, 'user/set_password_form.html')
@@ -380,37 +457,89 @@ def superadmin_dashboard(request):
     return render(request, 'superadmin.html', context)
 
 
+# @login_required
+# def profile_view(request):
+#     user_card = IDCard.objects.filter(user=request.user).order_by('-created_at').first()
+#     profile_form = ProfileEditForm(instance=request.user)
+
+#     if request.method == 'POST':
+#         if 'profile_submit' in request.POST:
+#             profile_form = ProfileEditForm(request.POST, instance=request.user)
+#             if profile_form.is_valid():
+#                 profile_form.save()
+#                 messages.success(request, 'Your profile has been updated successfully.')
+#                 return redirect('profile')
+#         else:
+#             form = VideoUploadForm(request.POST, request.FILES)
+#             if form.is_valid():
+#                 video_instance = form.save(commit=False) # Create object but don't save yet
+                
+#                 # 1. Get IP
+#                 client_ip, is_routable = get_client_ip(request)
+#                 video_instance.uploader_ip = client_ip
+                
+#                 # 2. Get Location
+#                 try:
+#                     handler = ipinfo.getHandler(getattr(settings, 'IPINFO_TOKEN', None))
+#                     details = handler.getDetails(client_ip)
+#                     video_instance.uploader_location = f"{details.city}, {details.country_name}"
+#                 except:
+#                     video_instance.uploader_location = "Unknown"
+                
+#                 # 3. Get Device Info
+#                 video_instance.uploader_device = request.META.get('HTTP_USER_AGENT', 'Unknown')
+                
+#                 video_instance.save() # Now save everything to DB
+#                 return redirect('home')
+#     else:
+#         form = VideoUploadForm()
+
+#     return render(request, 'profile.html', {
+#         'form': form,
+#         'profile_form': profile_form,
+#         'user_card': user_card,
+#     })
 @login_required
 def profile_view(request):
     user_card = IDCard.objects.filter(user=request.user).order_by('-created_at').first()
+    
+    # 1. Initialize both forms upfront to prevent UnboundLocalError
+    profile_form = ProfileEditForm(instance=request.user)
+    form = VideoUploadForm()
 
     if request.method == 'POST':
-        form = VideoUploadForm(request.POST, request.FILES)
-        if form.is_valid():
-            video_instance = form.save(commit=False) # Create object but don't save yet
-            
-            # 1. Get IP
-            client_ip, is_routable = get_client_ip(request)
-            video_instance.uploader_ip = client_ip
-            
-            # 2. Get Location
-            try:
-                handler = ipinfo.getHandler(getattr(settings, 'IPINFO_TOKEN', None))
-                details = handler.getDetails(client_ip)
-                video_instance.uploader_location = f"{details.city}, {details.country_name}"
-            except:
-                video_instance.uploader_location = "Unknown"
-            
-            # 3. Get Device Info
-            video_instance.uploader_device = request.META.get('HTTP_USER_AGENT', 'Unknown')
-            
-            video_instance.save() # Now save everything to DB
-            return redirect('home')
-    else:
-        form = VideoUploadForm()
+        if 'profile_submit' in request.POST:
+            profile_form = ProfileEditForm(request.POST, instance=request.user)
+            if profile_form.is_valid():
+                profile_form.save()
+                messages.success(request, 'Your profile has been updated successfully.')
+                return redirect('profile')
+        else:
+            form = VideoUploadForm(request.POST, request.FILES)
+            if form.is_valid():
+                video_instance = form.save(commit=False) # Create object but don't save yet
+                
+                # 1. Get IP
+                client_ip, is_routable = get_client_ip(request)
+                video_instance.uploader_ip = client_ip
+                
+                # 2. Get Location
+                try:
+                    handler = ipinfo.getHandler(getattr(settings, 'IPINFO_TOKEN', None))
+                    details = handler.getDetails(client_ip)
+                    video_instance.uploader_location = f"{details.city}, {details.country_name}"
+                except Exception:
+                    video_instance.uploader_location = "Unknown"
+                
+                # 3. Get Device Info
+                video_instance.uploader_device = request.META.get('HTTP_USER_AGENT', 'Unknown')
+                
+                video_instance.save() # Now save everything to DB
+                return redirect('home')
 
     return render(request, 'profile.html', {
         'form': form,
+        'profile_form': profile_form,
         'user_card': user_card,
     })
     
@@ -427,7 +556,7 @@ def get_city_from_ip(ip_address):
         return "Delhi"  # Default fallback for local testing
     
     try:
-        response = requests.get(f"https://ipapi.co/{ip_address}/json/", timeout=5)
+        response = requests.get(f"https://ipapi.co/{ip_address}/json/", timeout=3)
         if response.status_code == 200:
             data = response.json()
             city = data.get('city')
@@ -455,11 +584,17 @@ def weather_view(request):
         client_ip = get_client_ip(request)
         city_name = get_city_from_ip(client_ip)
 
+    city_name = (city_name or "Delhi").strip()
+    cache_key = f"weather_data:{city_name.lower()}"
+    cached_context = cache.get(cache_key)
+    if cached_context is not None:
+        return render(request, "weather.html", cached_context)
+
     # 1. Use Open-Meteo Geocoding API to find latitude, longitude, and actual city name
     geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={city_name}&count=1"
     
     try:
-        geo_response = requests.get(geo_url,timeout=10)
+        geo_response = requests.get(geo_url, timeout=5)
         geo_data = geo_response.json()
 
         # Check if any location matched the search query
@@ -483,7 +618,7 @@ def weather_view(request):
             f"&timezone=auto"
         )
 
-        response = requests.get(weather_url,timeout=10)
+        response = requests.get(weather_url, timeout=5)
         data = response.json()
 
         # Convert to Pandas DataFrame
@@ -516,9 +651,9 @@ def weather_view(request):
             "chart_min_temps": min_temps,
             "weather_table": df.to_dict(orient="records"),
         }
+        cache.set(cache_key, context, timeout=60 * 30)
 
-    except Exception as e:
-        print(f"Error fetching weather data: {e}")
+    except Exception:
         context = {
             "error": "Could not fetch weather data. Please check your network or city name."
         }
@@ -552,47 +687,123 @@ def get_india_news(api_key):
     return []
 
 
+def normalize_gnews_article(article, default_category='general'):
+  source = article.get('source') or {}
+  publisher = article.get('publisher') or {}
+  source_name = None
+
+  if isinstance(source, dict):
+    source_name = source.get('title') or source.get('name')
+  if not source_name and isinstance(publisher, dict):
+    source_name = publisher.get('title')
+  if not source_name:
+    source_name = 'News'
+
+  image_url = article.get('image') or article.get('urlToImage') or article.get('image_url') or ''
+  published_at = article.get('publishedAt') or article.get('published_date') or article.get('published_at') or ''
+
+  return {
+    'title': article.get('title') or 'Untitled',
+    'description': article.get('description') or 'No description available.',
+    'image': image_url,
+    'url': article.get('url') or article.get('link') or '#',
+    'published_date': published_at,
+    'published_at': published_at,
+    'source': source_name,
+    'publisher': {'title': source_name},
+    'category': article.get('category') or default_category,
+  }
+
+
+def get_gnews_articles(category='general'):
+  valid_categories = {
+    'general': 'general',
+    'world': 'world',
+    'business': 'business',
+    'technology': 'technology',
+    'sports': 'sports',
+    'entertainment': 'entertainment',
+    'health': 'health',
+    'science': 'science',
+    'nation': 'nation',
+  }
+
+  selected_category = (category or 'general').strip().lower()
+  selected_category = valid_categories.get(selected_category, 'general')
+  api_key = getattr(settings, 'GNEWS_API_KEY', None)
+
+  if not api_key:
+    return []
+
+  url = f'https://gnews.io/api/v4/top-headlines?category={selected_category}&lang=en&apikey={api_key}&max=10'
+  try:
+    response = requests.get(url, timeout=8)
+    if response.status_code != 200:
+      print(f'GNews API Error: {response.status_code} {response.text}')
+      return []
+
+    data = response.json()
+    return [normalize_gnews_article(item, selected_category) for item in data.get('articles', [])]
+  except requests.RequestException as e:
+    print(f'Error fetching GNews: {e}')
+    return []
+
+
 def home(request):
-   
   posts = NewsPost.objects.all().order_by('-created_at')
   videos = VideoPost.objects.all().order_by('-uploaded_at')
-  active_notice = SiteNotice.objects.filter(is_active=True).first() 
-  articles = cache.get(GNEWS_CACHE_KEY)
+  active_notice = SiteNotice.objects.filter(is_active=True).first()
+  selected_category = (request.GET.get('category') or 'general').strip().lower()
+  selected_category = selected_category if selected_category in {
+    'general', 'world', 'business', 'technology', 'sports', 'entertainment', 'health', 'science', 'nation'
+  } else 'general'
 
-  # 3. If cache is empty (Cache Miss), fetch fresh data from GNews API
+  cache_key = f'{GNEWS_CACHE_KEY}:{selected_category}'
+  articles = cache.get(cache_key)
   if articles is None:
-    print("Cache miss: Fetching fresh data from GNews API")
-    api_key = settings.GNEWS_API_KEY
-    url = f'https://gnews.io/api/v4/top-headlines?category=general&lang=en&apikey={api_key}'
+    print(f'Cache miss: Fetching fresh data from GNews API for {selected_category}')
+    articles = get_gnews_articles(selected_category)
+    cache.set(cache_key, articles, GNEWS_CACHE_TIMEOUT)
 
-    try:
-      response = requests.get(url, timeout=5)
-      if response.status_code == 200:
-        data = response.json()
-        articles = data.get('articles', [])
- 
-        cache.set(GNEWS_CACHE_KEY, articles, GNEWS_CACHE_TIMEOUT)
-      else:
-        print(f'GNews API Error: {response.status_code} {response.text}')
-        articles = []
-    except requests.RequestException as e:
-      print(f'Error fetching news: {e}')
-      articles = []
   indian_articles = cache.get(INEWS_CACHE_KEY)
   if indian_articles is None:
     print("Cache miss: Fetching fresh data from INews API")
     api_key = settings.NEWS_API_KEY
-     
     indian_articles = get_india_news(api_key)
     cache.set(INEWS_CACHE_KEY, indian_articles, 900)
-      
 
-  # 4. Serve response
-  context = {'posts': posts, 
-             'videos': videos, 
-             'api_news': articles,
-             'india_news':indian_articles,
-             'active_notice': active_notice}
+  news_categories = [
+    {'value': 'general', 'label': 'All'},
+    {'value': 'world', 'label': 'World'},
+    {'value': 'business', 'label': 'Business'},
+    {'value': 'technology', 'label': 'Technology'},
+    {'value': 'sports', 'label': 'Sports'},
+    {'value': 'entertainment', 'label': 'Entertainment'},
+    {'value': 'health', 'label': 'Health'},
+    {'value': 'science', 'label': 'Science'},
+  ]
+
+  combined_news = []
+  for article in articles:
+    combined_news.append({**article, 'section_type': 'global', 'display_source': article.get('source') or 'Global'})
+  for article in indian_articles:
+    combined_news.append({**article, 'section_type': 'india', 'display_source': article.get('source') or 'India'})
+
+  featured_news = combined_news[:5]
+  remaining_news = combined_news[5:]
+
+  context = {
+    'posts': posts,
+    'videos': videos,
+    'api_news': articles,
+    'india_news': indian_articles,
+    'combined_news': combined_news,
+    'featured_news': featured_news,
+    'remaining_news': remaining_news,
+    'active_notice': active_notice,
+    'selected_category': selected_category,
+    'news_categories': news_categories,
+  }
 
   return render(request, 'home.html', context)
  
@@ -603,7 +814,7 @@ def log_view(request):
         'logs': logs,  
     }
     return render(request, 'log.html', context)
-@ratelimit(key='ip', rate='5/m', method='POST', block=True)
+@ratelimit(key='ip', rate='5/m',method='POST', block=True)
 def contact(request):
     was_limited = getattr(request, 'limited', False)
     if was_limited:
@@ -619,8 +830,9 @@ def contact(request):
 
         if not email or not message:
             messages.error(request, 'Error 400: Email and message are required.')
-            return redirect('contact') 
-        
+            return redirect('contact')
+
+        # --- NEW: Verify that this email passed the OTP check ---
         verified_email = request.session.get('verified_contact_email')
         if verified_email != email:
             messages.error(request, 'Please verify your contact email.')
@@ -641,104 +853,82 @@ def contact(request):
             messages.success(request, "Thank you for your query, we will be back as soon as possible.")
             return redirect('contact')
         except Exception as e:
-            messages.error(request, f'Error 500: {str(e)}.')
+            messages.error(request, f'An error occurred while saving your message.')
             return redirect('contact')
              
     return render(request, 'contact.html')
 
-@ratelimit(key='ip', rate='3/m', method='POST', block=True)  # Limit IP to sending OTP 3 times per minute
-@ratelimit(key='post:email', rate='2/h', block=True)  # Limit target email to 2 OTP requests per hour
+@ratelimit(key='ip', rate='3/m', block=True)  # Limit IP to sending OTP 3 times per minute
+@ratelimit(key='post:email', rate='5/h', block=True)  # Limit target email to 5 OTP requests per hour
 def ajax_send_otp(request):
-    if request.method == 'POST':
-        email = request.POST.get('email')
-        if not email:
-            return JsonResponse({'success': False, 'error': 'Email is required.'}, status=400)
+    try:
+        if request.method == 'POST':
+            email = request.POST.get('email')
+            if not email:
+                return JsonResponse({'success': False, 'error': 'Email is required.'}, status=400)
 
-        # Generate a secure 6-digit OTP
-        otp_code = f"{secrets.randbelow(1000000):06d}"
-        
-        # Store OTP data in cache (expires in 10 minutes)
-        otp_data = {
-            'otp': otp_code,
-            'attempts': 0
-        }
-        cache.set(f'contact_otp_{email}', otp_data, timeout=600)
+            # Generate a secure 6-digit OTP
+            otp_code = f"{secrets.randbelow(1000000):06d}"
 
-        # Send OTP email
-        send_mail(
-            subject='Your Verification Code',
-            message=f'Your verification code is: {otp_code}\n\nThis code expires in 10 minutes.',
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[email],
-        )
-        return JsonResponse({'success': True, 'message': 'OTP sent successfully!'})
-    return JsonResponse({'success': False}, status=400)
+            # Store OTP data in cache (expires in 10 minutes)
+            otp_data = {
+                'otp': otp_code,
+                'attempts': 0
+            }
+            cache.set(f'contact_otp_{email}', otp_data, timeout=600)
+
+            # Send OTP email
+            send_mail(
+                subject="The People's Era Your Verification Code",
+                message=f'Your verification code is: {otp_code}\n\nThis code expires in 10 minutes. ',
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[email],
+            )
+            messages.success(request, "OTP sent successfully! Please check your email.")
+            return JsonResponse({'success': True, 'message': 'OTP sent successfully!'})
+        return JsonResponse({'success': False}, status=400)
+    except Exception as e:
+        return JsonResponse({'success': False, 'error': f'Unable to send OTP: {str(e)}'}, status=500)
+
 
 def ajax_verify_otp(request):
-    if request.method == 'POST':
-        email = request.POST.get('email')
-        entered_otp = request.POST.get('otp')
-        
-        cache_key = f'contact_otp_{email}'
-        otp_data = cache.get(cache_key)
+    try:
+        if request.method == 'POST':
+            email = request.POST.get('email')
+            entered_otp = request.POST.get('otp')
 
-        if not otp_data:
-            return JsonResponse({'success': False, 'error': 'OTP expired or not requested. Please request a new one.'}, status=400)
+            cache_key = f'contact_otp_{email}'
+            otp_data = cache.get(cache_key)
 
-        # Check max failed attempts (e.g., max 3 attempts)
-        if otp_data['attempts'] >= 3:
-            cache.delete(cache_key) # Invalidate OTP
-            return JsonResponse({'success': False, 'error': 'Too many incorrect attempts. Please request a new OTP.'}, status=400)
+            if not otp_data:
+                messages.error(request, 'OTP expired or not requested. Please request a new one.')
+                return JsonResponse({'success': False, 'error': 'OTP expired or not requested. Please request a new one.'}, status=400)
 
-        if otp_data['otp'] == entered_otp:
-            # Success! Mark email as verified in session
-            request.session['verified_contact_email'] = email
-            cache.delete(cache_key) # Clear cache so code cannot be reused
-            return JsonResponse({'success': True, 'message': 'Email verified successfully!'})
-        else:
-            # Increment failed attempt count
-            otp_data['attempts'] += 1
-            cache.set(cache_key, otp_data, timeout=600)
-            remaining = 3 - otp_data['attempts']
-            return JsonResponse({'success': False, 'error': f'Invalid OTP code. {remaining} attempts remaining.'}, status=400)
-            
-    return JsonResponse({'success': False}, status=400)
+            # Check max failed attempts (e.g., max 3 attempts)
+            if otp_data['attempts'] >= 3:
+                cache.delete(cache_key) # Invalidate OTP
+                messages.error(request, 'Too many incorrect attempts. Please request a new OTP.')
+                return JsonResponse({'success': False, 'error': 'Too many incorrect attempts. Please request a new OTP.'}, status=400)
 
-# @ratelimit(key='ip', rate='2/m', block=True)
-# def contact(request):
-#     was_limited = getattr(request, 'limited', False)
-#     if was_limited:
-#         messages.error(request, "Too many requests. Please try again later.")
-#         return redirect('contact')
-#     if request.method == "POST":
-#         # Extract data from the POST request using the 'name' attribute from your HTML
-#         name = request.POST.get('name')
-#         email = request.POST.get('email')
-#         subject = request.POST.get('subject')
-#         message = request.POST.get('message')
+            if otp_data['otp'] == entered_otp:
+                # Success! Mark email as verified in session
+                request.session['verified_contact_email'] = email
+                cache.delete(cache_key) # Clear cache so code cannot be reused
+                messages.success(request, 'Email verified successfully!')
+                return JsonResponse({'success': True, 'message': 'Email verified successfully!'})
+            else:
+                # Increment failed attempt count
+                otp_data['attempts'] += 1
+                cache.set(cache_key, otp_data, timeout=600)
+                remaining = 3 - otp_data['attempts']
+                messages.error(request, f'Invalid OTP code. {remaining} attempts remaining.')
+                return JsonResponse({'success': False, 'error': f'Invalid OTP code. {remaining} attempts remaining.'}, status=400)
 
-#         # Create and save the object in the database
-       
-#         if not email or not message:
-             
-#             messages.error( request,  'Error 400 :Email and message are required.')
-#             return redirect('contact')
-
-#         try:
-#             ContactMessage.objects.create(
-#                         name=name,
-#                         email=email,
-#                         subject=subject,
-#                         message=message
-#                     )
-#             messages.success(request, "Thank you for your query, we will be back as soon as possible.")
-#             return redirect('contact')
-#         except Exception as e:
-#             messages.error( request,  f'Error 500 :{str(e)}.')
-#             return redirect('contact')
-             
-#     return render(request, 'contact.html')
-
+        return JsonResponse({'success': False}, status=400)
+    except Exception as e:
+        messages.error(request, f'Unable to verify OTP due to an internal error. Please try again later.')
+        return JsonResponse({'success': False, 'error': f'Unable to verify OTP: {str(e)}'}, status=500)
+ 
 @require_safe
 def api_admin_notifications(request):
   if not request.user.is_authenticated:
@@ -1038,32 +1228,144 @@ SYMBOLS_MAP = {
 }
 
 def stocks_view(request):
-  """Renders the initial HTML page with market overview data."""
-  ticker_data = [
-      {"name": "RELIANCE", "price": "2,940.50", "change": 1.45},
-      {"name": "TCS", "price": "4,120.00", "change": -0.80},
-      {"name": "INFY", "price": "1,650.25", "change": 0.65},
-      {"name": "HDFCBANK", "price": "1,450.10", "change": 0.30},
-      {"name": "ICICIBANK", "price": "1,105.00", "change": -0.45},
-      {"name": "SBIN", "price": "780.20", "change": 1.12},
-  ]
+  if settings.DEBUG:
+      
+      return JsonResponse({"status": "debug", "message": "Debug mode active. Live stock API is not available."})
+  """Renders the dashboard using live market data and auto-refreshes the page in the browser."""
+  cache_key = 'stocks_view_dashboard_snapshot'
+  snapshot = cache.get(cache_key)
 
-  indices_data = [
-      {"name": "Nifty 50", "icon": "NF", "price": "22,650.30", "change": "+1.2%", "is_up": True},
-      {"name": "Sensex", "icon": "BS", "price": "74,482.78", "change": "+0.9%", "is_up": True},
-      {"name": "Gold", "icon": "AU", "price": "72,150.00", "change": "-0.2%", "is_up": False},
-      {"name": "Silver", "icon": "AG", "price": "84,300.00", "change": "+1.5%", "is_up": True},
-  ]
+  if snapshot is None:
+    try:
+      ticker_symbols = [
+          'RELIANCE.NS',
+          'TCS.NS',
+          'INFY.NS',
+          'HDFCBANK.NS',
+          'ICICIBANK.NS',
+          'ITC.NS',
+      ]
+      index_symbols = {
+          'Nifty 50': '^NSEI',
+          'Bank Nifty': '^NSEBANK',
+          'Gold': 'GC=F',
+          'Silver': 'SI=F',
+          'Market VIX': '^INDIAVIX',
+      }
+
+      ticker_data = []
+      for symbol in ticker_symbols:
+        t = yf.Ticker(symbol)
+        hist = t.history(period='1d')
+        if hist.empty:
+          continue
+        current_price = float(hist['Close'].iloc[-1])
+        open_price = float(hist['Open'].iloc[-1])
+        change_pct = ((current_price - open_price) / open_price * 100) if open_price else 0
+        ticker_data.append({
+            'name': symbol.replace('.NS', ''),
+            'price': f'{current_price:,.2f}',
+            'change': round(change_pct, 2),
+        })
+
+      indices_data = []
+      for name, symbol in index_symbols.items():
+        t = yf.Ticker(symbol)
+        hist = t.history(period='1d')
+        if hist.empty:
+          continue
+        current_price = float(hist['Close'].iloc[-1])
+        open_price = float(hist['Open'].iloc[-1])
+        change_pct = ((current_price - open_price) / open_price * 100) if open_price else 0
+        icon = 'N' if name == 'Nifty 50' else ('BN' if name == 'Bank Nifty' else ('G' if name == 'Gold' else ('S' if name == 'Silver' else 'VIX')))
+        indices_data.append({
+            'name': name,
+            'icon': icon,
+            'price': f'{current_price:,.2f}',
+            'change': f"{('+' if change_pct >= 0 else '')}{change_pct:.2f}%",
+            'is_up': change_pct >= 0,
+        })
+
+      if ticker_data:
+        top_gainer = max(ticker_data, key=lambda x: x['change'])
+        indices_data.append({
+            'name': f"Top gainer · {top_gainer['name']}",
+            'icon': top_gainer['name'][:1],
+            'price': top_gainer['price'],
+            'change': f"+{top_gainer['change']}%",
+            'is_up': top_gainer['change'] >= 0,
+        })
+
+      nifty_hist = yf.Ticker('^NSEI').history(period='1d', interval='5m')
+      if not nifty_hist.empty and len(nifty_hist) > 2:
+        min_p = nifty_hist['Close'].min()
+        max_p = nifty_hist['Close'].max()
+        price_range = max_p - min_p if max_p != min_p else 1
+        x_step = 900 / max(len(nifty_hist) - 1, 1)
+        points = []
+        for i, (_, row) in enumerate(nifty_hist.iterrows()):
+          x = 80 + (i * x_step)
+          y = 228 - ((row['Close'] - min_p) / price_range) * 174
+          points.append((x, y))
+        path_d = f'M {points[0][0]} {points[0][1]}'
+        for px, py in points[1:]:
+          path_d += f' L {px:.1f} {py:.1f}'
+        chart_area = f'{path_d} L {points[-1][0]} 228 L {points[0][0]} 228 Z'
+        chart_line = path_d
+        last_cx, last_cy = points[-1]
+      else:
+        chart_area = 'M 80 170 C 155 174, 218 188, 262 184 S 405 146, 442 150 S 588 130, 622 132 S 770 92, 802 100 S 920 112, 980 104 L 980 228 L 80 228 Z'
+        chart_line = 'M 80 170 C 155 174, 218 188, 262 184 S 405 146, 442 150 S 588 130, 622 132 S 770 92, 802 100 S 920 112, 980 104'
+        last_cx, last_cy = 980, 104
+
+      market_status = 'OPEN' if is_nse_market_open() else 'CLOSED'
+      market_note = (
+          'Educational use only: this dashboard is for learning, market observation, and research; it is not investment advice.'
+      )
+      snapshot = {
+          'ticker_data': ticker_data,
+          'indices_data': indices_data,
+          'chart_area': chart_area,
+          'chart_line': chart_line,
+          'last_cx': last_cx,
+          'last_cy': last_cy,
+          'market_status': market_status,
+          'market_note': market_note,
+      }
+      cache.set(cache_key, snapshot, 60)
+    except Exception as exc:
+      print(f'Stock dashboard live fetch error: {exc}')
+      snapshot = {
+          'ticker_data': [
+              {'name': 'RELIANCE', 'price': '2,940.50', 'change': 1.45},
+              {'name': 'TCS', 'price': '4,120.00', 'change': -0.80},
+              {'name': 'INFY', 'price': '1,650.25', 'change': 0.65},
+          ],
+          'indices_data': [
+              {'name': 'Nifty 50', 'icon': 'N', 'price': '22,650.30', 'change': '+1.2%', 'is_up': True},
+              {'name': 'Bank Nifty', 'icon': 'BN', 'price': '48,120.75', 'change': '+0.8%', 'is_up': True},
+              {'name': 'Gold', 'icon': 'G', 'price': '72,150.00', 'change': '-0.2%', 'is_up': False},
+              {'name': 'Silver', 'icon': 'S', 'price': '84,300.00', 'change': '+1.5%', 'is_up': True},
+          ],
+          'chart_area': 'M 78 200 L 250 160 L 450 180 L 650 110 L 980 90 L 980 265 L 78 265 Z',
+          'chart_line': 'M 78 200 L 250 160 L 450 180 L 650 110 L 980 90',
+          'last_cx': '980',
+          'last_cy': '90',
+          'market_status': 'CLOSED',
+          'market_note': 'Educational use only: this dashboard is for learning, market observation, and research; it is not investment advice.',
+      }
 
   context = {
-      "ticker_data": ticker_data,
-      "indices_data": indices_data,
-      "chart_area": "M 78 200 L 250 160 L 450 180 L 650 110 L 980 90 L 980 265 L 78 265 Z",
-      "chart_line": "M 78 200 L 250 160 L 450 180 L 650 110 L 980 90",
-      "last_cx": "980",
-      "last_cy": "90",
+      'ticker_data': snapshot['ticker_data'],
+      'indices_data': snapshot['indices_data'],
+      'chart_area': snapshot['chart_area'],
+      'chart_line': snapshot['chart_line'],
+      'last_cx': snapshot['last_cx'],
+      'last_cy': snapshot['last_cy'],
+      'market_status': snapshot['market_status'],
+      'market_note': snapshot['market_note'],
   }
-  return render(request, "stocks.html", context)
+  return render(request, 'stocks.html', context)
 
 def is_nse_market_open():
   """Checks if current time is during NSE trading hours (Mon-Fri, 9:15 AM - 3:30 PM IST)."""
@@ -1081,6 +1383,9 @@ def is_nse_market_open():
 
 
 def stock_live_api(request):
+  if settings.DEBUG:
+    print("Debug mode active. Live stock API is not available.")
+    return JsonResponse({"status": "debug", "message": "Debug mode active. Live stock API is not available."})
   """Real-time live ticker API endpoint with caching and IST market hour checks."""
   # 1. If market is closed, immediately return last synced data without hitting yfinance
   if not is_nse_market_open():
@@ -1136,12 +1441,16 @@ def stock_live_api(request):
     # Fallback to last known cache if yfinance throws an error
     fallback = cache.get("last_market_close_tickers") or []
     return JsonResponse(
-            {'success': False, 'error': 'An internal error occurred. Please try again later.'}, 
-            status=500
-        )
+        {"status": "error", "message": str(e), "ticker_data": fallback},
+        status=500,
+    )
 
 
 def get_top_movers_api(request):
+  if settings.DEBUG: 
+      print("Debug mode active. Live stock API is not available.")
+      return JsonResponse({"status": "debug", "message": "Debug mode active. Live stock API is not available."})
+  
   """Calculates Top Gainers & Losers with caching to prevent rate-limiting."""
   # Check cache first (valid for 60 seconds)
   cached_movers = cache.get("cached_market_movers")
@@ -1188,11 +1497,7 @@ def get_top_movers_api(request):
 
     return JsonResponse(response_data)
   except Exception as e:
-    print(f"Error fetching top movers: {e}")
-    return JsonResponse(
-            {'success': False, 'error': 'An internal error occurred. Please try again later.'}, 
-            status=500
-        )
+    return JsonResponse({"status": "error", "message": str(e)}, status=500)
 
 @login_required
 def create_id_card(request):
@@ -1207,7 +1512,7 @@ def create_id_card(request):
             id_card.user = request.user
             id_card.email = request.user.email or form.cleaned_data.get('email')
             id_card.save()
-            return redirect('view_id_card', card_id=id_card.id)
+            return redirect('profile')
     else:
         form = IDCardForm(initial={'email': request.user.email})
     return render(request, 'create_form.html', {'form': form})
@@ -1269,6 +1574,16 @@ def custom_permission_denied_view(request, exception=None):
 
 def health_check(request):
     return HttpResponse("OK", status=200)
-
 def faq_view(request):
     return render(request, 'faq.html')
+
+def user_manual_view(request):
+    return render(request, 'user_manual.html')
+
+def custom_logout_view(request):
+    logout(request)
+    response = redirect('/') 
+    response['Cache-Control'] = 'no-cache, no-store, must-revalidate, max-age=0'
+    response['Pragma'] = 'no-cache'
+    response['Expires'] = '0'
+    return response

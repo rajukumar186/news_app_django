@@ -23,20 +23,21 @@ from django.conf.urls.static import static
 from django.contrib.auth import views as auth_views
 from django.urls import include, path, re_path
 from django.views.static import serve
-from django_ratelimit.decorators import ratelimit
 from main_app.views import (
     ajax_verify_otp,
-    ajax_send_otp,
     custom_super_admin_dashboard,
     dynamic_model_list,
     dynamic_model_create,
     dynamic_model_edit,
     dynamic_model_delete,
-    faq_view,
+    ajax_send_otp,
 )
+from main_app.pwa import service_worker, web_manifest
 
 
 urlpatterns = [ 
+    path('manifest.webmanifest', web_manifest, name='pwa_manifest'),
+    path('service-worker.js', service_worker, name='service_worker'),
    
     
     path('toggle-theme/', views.toggle_theme, name='toggle_theme'),
@@ -51,33 +52,20 @@ urlpatterns = [
     path('contact/send-otp/', ajax_send_otp, name='ajax_send_otp'),
     path('contact/verify-otp/', ajax_verify_otp, name='ajax_verify_otp'),
     path('about/', views.about, name='about'),
-    path('faq/', faq_view, name='faq'),
     path('weather/', views.weather_view, name='weather'),
     path('fullnews/<slug:slug>/', views.news_detail, name='news_detail'),
     path('set-password/<str:uidb64>/<str:token>/', views.set_password_confirm,  name='set_password_confirm'),
     path('get_news/', views.get_trending_news, name='get_news'),
 
     #authentication and password reset 
-    path('login/', auth_views.LoginView.as_view(template_name='login.html'), name='login'),
+    path('login/', views.AjaxLoginView.as_view(), name='login'),
     path('signup/', views.signup_view, name='signup'),
-    path('logout/', auth_views.LogoutView.as_view(), name='logout'), 
+    path('logout/', views.custom_logout_view, name='logout'), 
 
     path('forgot-password/', views.password_reset_request, name='password_reset_new'),  
     path('forgot-password/done/', 
     auth_views.PasswordResetDoneView.as_view(template_name='user/password_reset_done.html'), 
-    name='password_reset_done'),
-    # path(
-    #     'forgot-password/done//',
-    #     ratelimit(key='ip', rate='5/m', block=True)(
-    #         ratelimit(key='post:email', rate='3/h', block=True)(
-    #             auth_views.PasswordResetView.as_view(
-    #                 template_name='registration/password_reset_form.html',
-    #                 success_url='/password-reset/done/'
-    #             )
-    #         )
-    #     ),
-    #     name='password_reset'
-    # ), 
+    name='password_reset_done'),  
     path('reset/<uidb64>/<token>/', 
     auth_views.PasswordResetConfirmView.as_view(template_name="user/password_reset_confirm.html"), 
     name='password_reset_confirm'), 
@@ -94,7 +82,9 @@ urlpatterns = [
     
     path('health/', views.health_check, name='health_check'),
     path("admin/", admin.site.urls),
-
+    path('chat/', include('chat.urls')),
+    path('faq/', views.faq_view, name='faq'),
+    path('user-manual/', views.user_manual_view, name='user_manual'),
     # super admin dashboard and dynamic model management
     path('secure-portal/dashboard/', custom_super_admin_dashboard, name='custom_admin_dashboard'),
     path('secure-portal/<str:model_name>/', dynamic_model_list, name='dynamic_model_list'),

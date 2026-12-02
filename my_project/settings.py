@@ -12,102 +12,99 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 
 from pathlib import Path
 import os
-from dotenv import load_dotenv 
+from dotenv import load_dotenv
 import dj_database_url
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
+
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / '.env')
 
+DEBUG = os.getenv('DEBUG', 'False').strip().lower() == 'true'
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
+SECRET_KEY = os.getenv('SECRET_KEY')
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = 'dev-only-very-long-random-key-change-me-in-production-1234567890'
+    else:
+        raise RuntimeError('SECRET_KEY must be set in production.')
 
-# SECURITY WARNING: keep the secret key used in production secret!
- 
+NEWS_API_KEY = os.getenv('NEWS_API_KEY', '')
+GNEWS_API_KEY = os.getenv('GNEWS_API_KEY', '')
 
-# SECURITY WARNING: don't run with debug turned on in production!
+DEFAULT_ALLOWED_HOSTS = 'localhost,127.0.0.1,0.0.0.0,thepeoplesera.com,www.thepeoplesera.com'
+ALLOWED_HOSTS = [host.strip() for host in os.getenv('ALLOWED_HOSTS', DEFAULT_ALLOWED_HOSTS).split(',') if host.strip()]
+GA_MEASUREMENT_ID = os.getenv('GA_MEASUREMENT_ID', '')
+site_url = os.environ.get('SITE_URL', 'https://thepeoplesera.com')
 
- 
-# After login, go to the home page (or whatever name you gave your home URL)
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/'
-
-# If they try to access a protected page without logging in, send them here:
 LOGIN_URL = 'login'
 
-# Application definition
+CSRF_TRUSTED_ORIGINS = [
+    'https://thepeoplesera.com',
+    'https://www.thepeoplesera.com',
+    'http://localhost:8000',
+    'http://127.0.0.1:8000',
+]
+if os.getenv('CSRF_TRUSTED_ORIGINS'):
+    CSRF_TRUSTED_ORIGINS.extend(
+        origin.strip() for origin in os.getenv('CSRF_TRUSTED_ORIGINS').split(',') if origin.strip()
+    )
 
-# settings.py
-# 1. Add this import
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SECURE_SSL_REDIRECT = not DEBUG
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+SECURE_HSTS_SECONDS = 31536000 if not DEBUG else 0
+SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
+SECURE_HSTS_PRELOAD = not DEBUG
+X_FRAME_OPTIONS = 'DENY'
 
-# 2. Load the .env file
-load_dotenv()
-
-BASE_DIR = Path(__file__).resolve().parent.parent
-
-# 3. Replace hardcoded values with os.getenv()
-SECRET_KEY        = os.getenv('SECRET_KEY')
-NEWS_API_KEY      = os.getenv('NEWS_API_KEY')
-GNEWS_API_KEY     = os.getenv('GNEWS_API_KEY')
-DEBUG             = os.getenv('DEBUG') == 'True'
-ALLOWED_HOSTS     = os.getenv('ALLOWED_HOSTS', '').split(',')
-GA_MEASUREMENT_ID = os.getenv('GA_MEASUREMENT_ID', '')
-site_url          = os.environ.get('SITE_URL', 'http://127.0.0.1:8000')
-DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL') 
-EMAIL_HOST = os.getenv('EMAIL_HOST')
-EMAIL_PORT = int(os.getenv('EMAIL_PORT', 587))
-EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS') == 'True'
-EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER')
-EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD')
-
-
-
-'''
-Validate critical environment variables and raise an alert if any are missing.
-This function checks for the presence of essential environment variables required for the application to run correctly.
-'''
-def validate_environment_variables():
-    """
-    Validates that all critical environment variables are present.
-    Raises a ValueError with a detailed alert message if any are missing.
-    """
-     
-    required_variables = {
-        'SECRET_KEY': SECRET_KEY,
-        'NEWS_API_KEY': NEWS_API_KEY,
-        'DEFAULT_FROM_EMAIL': DEFAULT_FROM_EMAIL,
-        'EMAIL_HOST': EMAIL_HOST,
-        'EMAIL_HOST_USER': EMAIL_HOST_USER,
-        'EMAIL_HOST_PASSWORD': EMAIL_HOST_PASSWORD
-    }
-
-    missing_keys = [key for key, value in required_variables.items() if not value]
-
-    if missing_keys:
-         
-        alert_message = (
-            "\n" + "="*60 + "\n"
-            "🚨 [CRITICAL CONFIGURATION ALERT] 🚨\n"
-            "Your application failed to start because the following required "
-            "environment variable(s) are missing from your .env file:\n\n"
-            f"   -> {', '.join(missing_keys)}\n\n"
-            "Please check your .env configuration and restart the server.\n"
-            + "="*60 + "\n"
-        )
-        raise ValueError(alert_message)
- 
-validate_environment_variables() 
-
-# 4. Update Email Settings
-EMAIL_BACKEND = 'anymail.backends.resend.EmailBackend'
+if DEBUG:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+else:
+    EMAIL_BACKEND = 'anymail.backends.resend.EmailBackend'
 
 ANYMAIL = {
     'RESEND_API_KEY': os.environ.get('RESEND_API_KEY'),
 }
 
-  
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'noreply@thepeoplesera.com')
+EMAIL_HOST = os.getenv('EMAIL_HOST')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', 587))
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True') == 'True'
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD')
+
+SECURE_CONTENT_TYPE_NOSNIFFING = True
+SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
+SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin'
+SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_SAMESITE = 'Lax'
+
+CONTENT_SECURITY_POLICY = {
+    'DIRECTIVES': {
+        'default-src': ("'self'",),
+        'script-src': ("'self'", "'unsafe-inline'", "https://translate.google.com", "https://translate.googleapis.com", "https://www.gstatic.com", "https://unpkg.com", "https://cdn.jsdelivr.net"),
+        'style-src': ("'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://unpkg.com", "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com"),
+        'font-src': ("'self'", "data:", "https://fonts.gstatic.com", "https://fonts.googleapis.com", "https://cdnjs.cloudflare.com"),
+        'img-src': ("'self'", "data:", "blob:", "https:"),
+        'connect-src': ("'self'", "ws:", "wss:", "https://api.openweathermap.org", "https://gnews.io", "https://newsdata.io", "https://translate.googleapis.com", "https://translate.google.com", "https://www.gstatic.com"),
+        'frame-src': ("'self'", "https://translate.google.com", "https://translate.googleapis.com", "https://www.gstatic.com"),
+        'child-src': ("'self'", "https://translate.google.com", "https://translate.googleapis.com", "https://www.gstatic.com"),
+        'frame-ancestors': ("'none'",),
+        'base-uri': ("'self'",),
+        'form-action': ("'self'",),
+        'object-src': ("'none'",),
+        'media-src': ("'self'", "data:"),
+    },
+    'REPORT_ONLY': False,
+}
 
 INSTALLED_APPS = [
     'jazzmin',
+    'csp',
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -116,10 +113,27 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     'anymail',
     'main_app',
+    'chat', 
+    'channels',
   
 ]
 
-
+REDIS_URL = os.getenv('REDIS_URL', 'redis://127.0.0.1:6379/1')
+if REDIS_URL and not DEBUG:
+    CHANNEL_LAYERS = {
+        'default': {
+            'BACKEND': 'channels_redis.core.RedisChannelLayer',
+            'CONFIG': {
+                'hosts': [REDIS_URL],
+            },
+        },
+    }
+else:
+    CHANNEL_LAYERS = {
+        'default': {
+            'BACKEND': 'channels.layers.InMemoryChannelLayer',
+        },
+    }
 JAZZMIN_SETTINGS = {
     # Path to the logo (relative to STATIC_URL)
     "site_logo": "images/logo.png", 
@@ -142,6 +156,7 @@ JAZZMIN_SETTINGS = {
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+   
     "django.contrib.sessions.middleware.SessionMiddleware",
     'whitenoise.middleware.WhiteNoiseMiddleware',
     "django.middleware.common.CommonMiddleware",
@@ -154,25 +169,44 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = "my_project.urls"
 
+# TEMPLATES = [
+#     {
+#         "BACKEND": "django.template.backends.django.DjangoTemplates",
+#         "DIRS": [],
+#         "APP_DIRS": True,
+#         "OPTIONS": {
+#             "context_processors": [
+#                 "django.template.context_processors.request",
+#                 "django.contrib.auth.context_processors.auth",
+#                 'django.template.context_processors.request',
+#                 "django.contrib.messages.context_processors.messages",
+#                 'main_app.context_processors.sidebar_promotions',
+#                 'main_app.context_processors.google_analytics',
+               
+#             ],
+#         },
+#     },
+# ]
 TEMPLATES = [
     {
-        "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
-        "APP_DIRS": True,
-        "OPTIONS": {
-            "context_processors": [
-                "django.template.context_processors.request",
-                "django.contrib.auth.context_processors.auth",
+        'BACKEND': 'django.template.backends.django.DjangoTemplates',
+        'DIRS': [BASE_DIR / 'templates'],  # Adjust to your project's template directory if needed
+        'APP_DIRS': True,
+        'OPTIONS': {
+            'context_processors': [
+                'django.template.context_processors.debug',
                 'django.template.context_processors.request',
-                "django.contrib.messages.context_processors.messages",
+                'django.contrib.auth.context_processors.auth',
+                'django.contrib.messages.context_processors.messages',
                 'main_app.context_processors.sidebar_promotions',
                 'main_app.context_processors.google_analytics',
-               
             ],
+            'libraries': {},
         },
     },
 ]
 
+ASGI_APPLICATION = 'my_project.asgi.application'
 WSGI_APPLICATION = "my_project.wsgi.application"
 
 
@@ -195,6 +229,16 @@ else:
     }
 
 
+PASSWORD_HASHERS = [
+    'django.contrib.auth.hashers.PBKDF2PasswordHasher',
+    'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
+    'django.contrib.auth.hashers.Argon2PasswordHasher',
+    'django.contrib.auth.hashers.BCryptSHA256PasswordHasher',
+]
+
+SESSION_COOKIE_AGE = 60 * 60 * 8
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+
 # Password validation
 # https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
 
@@ -215,8 +259,6 @@ AUTH_PASSWORD_VALIDATORS = [
 
 
 # HANDLE CACHES
-REDIS_URL = os.getenv('REDIS_URL')
-
 if DEBUG:
     CACHES = {
         'default': {
@@ -248,7 +290,7 @@ TIME_ZONE = 'Asia/Kolkata'
 
 # This tells Django where to collect static files for production
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
