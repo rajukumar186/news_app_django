@@ -63,7 +63,7 @@
         }
 
         body.dark-mode {
-            --bg-color: #07080c;
+            --bg-color: #050505d7;
             --header-bg: #111827;
             --card-bg: #1f2937;
             --text-main: #f8fafc;
@@ -84,7 +84,7 @@
         }
 
         body.dark-mode {
-            background: linear-gradient(180deg, #0b1120 0%, var(--bg-color) 100%);
+            background: linear-gradient(180deg, #0b0b0c 0%, var(--bg-color) 100%);
         }
 
         .goog-te-banner-frame, .goog-te-banner, .goog-gt-tt, .goog-te-balloon-frame, .skiptranslate, #goog-gt-tt {
@@ -238,6 +238,10 @@
             margin: 15px;
             backdrop-filter: blur(10px);
         }
+        .card h3{
+            border-bottom: 3px solid var(--h3-border-color, #e0e0e050);
+        }
+
 
         body.dark-mode .card {
             background: rgba(31, 41, 55, 0.9);
@@ -1179,13 +1183,13 @@
                         <ul style="list-style: none; padding: 0; margin: 0;">
                             {% for news in trending_news %}
                             <li style="margin-bottom: 15px; border-bottom: 1px solid #f9f9f9; padding-bottom: 10px;">
-                                <a href="{{ news.link }}" target="_blank" style="text-decoration: none; color: #0b1fda; font-weight: 600; font-size: 14px; display: block; line-height: 1.4;">
+                                <a href="{{ news.link }}" target="_blank" style="text-decoration: none;   font-weight: 600; font-size: 14px; display: block; line-height: 1.4;">
                                     {{ news.title }}
                                 </a>
                                 <small style="color: #888; font-size: 11px;">{{ news.published }}</small>
                             </li>
                             {% empty %}
-                            <p style="color: #666; font-size: 14px;">Loading trending news...</p>
+                            <p style="  font-size: 14px;">Loading trending news...</p>
                             {% endfor %}
                         </ul>
                     </div>

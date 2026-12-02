@@ -239,7 +239,7 @@ The support chat supports:
 - admin receiving pending requests in the custom dashboard
 - live messages between both sides
 - presence/online status indicator
-
+- here is not implement ai assistant
 Important: the WebSocket route needs ASGI runtime. Do not run chat features using plain `manage.py runserver` in production or for tests relying on WebSockets.
 
 ## Common Commands
