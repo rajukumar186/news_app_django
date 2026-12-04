@@ -38,7 +38,7 @@ from main_app.pwa import service_worker, web_manifest
 urlpatterns = [ 
     path('manifest.webmanifest', web_manifest, name='pwa_manifest'),
     path('service-worker.js', service_worker, name='service_worker'),
-   
+    path("api/news-agent/", include("news_agent.urls")),
     
     path('toggle-theme/', views.toggle_theme, name='toggle_theme'),
     path('superadmin/', views.superadmin_dashboard, name='superadmin'),

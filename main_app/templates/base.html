@@ -63,9 +63,9 @@
         }
 
         body.dark-mode {
-            --bg-color: #050505d7;
-            --header-bg: #111827;
-            --card-bg: #1f2937;
+            --bg-color: #0c0b0bd7;
+            --header-bg: #06080c;
+            --card-bg: #070a0c;
             --text-main: #f8fafc;
             --text-muted: #cbd5e1;
             --border-color: #334155;
@@ -84,7 +84,7 @@
         }
 
         body.dark-mode {
-            background: linear-gradient(180deg, #0b0b0c 0%, var(--bg-color) 100%);
+            background: linear-gradient(180deg, #0a0a0a 0%, var(--bg-color) 100%);
         }
 
         .goog-te-banner-frame, .goog-te-banner, .goog-gt-tt, .goog-te-balloon-frame, .skiptranslate, #goog-gt-tt {
@@ -243,7 +243,15 @@
         }
 
         body.dark-mode .card {
-            background: rgba(31, 41, 55, 0.9);
+            background: rgba(12, 15, 19, 0.9);
+        }
+
+        .trending-news-card .news-ticker a {
+            color: var(--text-main);
+        }
+
+        .trending-news-card .news-ticker a:hover {
+            color: var(--primary-color);
         }
 
         .sidebar-title {
@@ -275,7 +283,7 @@
             border: 1px solid var(--border-color);
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
             border-radius: 40px;
-            display: flex;
+            display: None;
             justify-content: space-around;
             align-items: center;
             padding: 10px 15px;
@@ -977,6 +985,9 @@
         }
 
         @media (max-width: 640px) {
+            .floating-footer{
+                display: flex;
+            }
             .floating-chat-bubble {
                 right: 16px;
                 bottom: 82px;
@@ -1175,20 +1186,21 @@
 
         <aside>
             {% block sidebar1 %}
-            <div class="card">
+            <div class="card trending-news-card">
                 <h3>Trending News</h3>
                 <div style="height: 250px; overflow: hidden; position: relative;">
                     <div class="news-ticker">
                         <ul style="list-style: none; padding: 0; margin: 0;">
                             {% for news in trending_news %}
-                            <li style="margin-bottom: 15px; border-bottom: 1px solid #f9f9f9; padding-bottom: 10px;">
-                                <a href="{{ news.link }}" target="_blank" style="text-decoration: none;   font-weight: 600; font-size: 14px; display: block; line-height: 1.4;">
+                            <li style="margin-bottom: 15px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
+                                <a href="{{ news.link }}" target="_blank" rel="noopener noreferrer" style="text-decoration: none; font-weight: 600; font-size: 14px; display: block; line-height: 1.4;">
                                     {{ news.title }}
                                 </a>
-                                <small style="color: #888; font-size: 11px;">{{ news.published }}</small>
+                                <small style="color: var(--text-muted); font-size: 11px;">{{ news.published }}</small>
                             </li>
                             {% empty %}
-                            <p style="  font-size: 14px;">Loading trending news...</p>
+                            <p style="font-size: 14px; color: var(--text-muted);">Loading trending news...</p>
+                             
                             {% endfor %}
                         </ul>
                     </div>

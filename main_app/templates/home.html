@@ -43,7 +43,7 @@
     /* 2. LAYOUT CONTAINER */
     .home-container {
         max-width: 1440px;
-        margin: 40px auto;
+        margin: 10px auto;
         padding: 0 30px;
     }
 
@@ -104,6 +104,7 @@
         width: 100%;
         max-height: 220px;
         object-fit: cover;
+        object-position: center;
         border-radius: 12px;
         margin-bottom: 15px;
         box-shadow: 0 5px 15px rgba(0,0,0,0.1);
@@ -181,6 +182,10 @@
     .featured-track {
         display: flex;
         transition: transform 0.35s ease;
+    }
+
+    .featured-track.is-resetting {
+        transition: none;
     }
 
     .featured-slide {
@@ -307,6 +312,7 @@
         width: 100%;
         height: 100%;
         object-fit: cover;
+        object-position: center;
         transition: transform 0.6s ease;
         display: block;
     }
@@ -559,6 +565,7 @@
     /* 5. RESPONSIVE DESIGN */
     @media (max-width: 1100px) {
         .news-grid { grid-template-columns: repeat(2, 1fr); gap: 25px; margin-bottom: 0px; }
+        .home-container { padding: 0 10px; margin: 5px auto; }
         .news-card { grid-column: span 1 !important; }
         .img-container { height: 391px !important; }
     }
@@ -618,9 +625,9 @@
     <!-- SECTION 2: GLOBAL + INDIA NEWS FEED -->
     {% if combined_news %}
         <div id="global-news-section">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px;">
+            <!-- <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px;">
                 <h2 style="font-size: 1.5rem; font-weight: 500; margin: 0;">Latest News</h2>
-            </div>
+            </div> -->
 
             <div class="news-filter-bar">
                 {% for item in news_categories %}
@@ -791,8 +798,8 @@
         window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
     }
 
-    function bindShareButtons() {
-        document.querySelectorAll('.share-trigger').forEach(trigger => {
+    function bindShareButtons(container = document) {
+        container.querySelectorAll('.share-trigger').forEach(trigger => {
             trigger.addEventListener('click', (event) => {
                 event.stopPropagation();
                 shareArticle({
@@ -846,31 +853,45 @@
     function bindFeaturedSlider() {
         document.querySelectorAll('[data-slider]').forEach(slider => {
             const track = slider.querySelector('.featured-track');
-            const slides = slider.querySelectorAll('.featured-slide');
+            const slides = Array.from(slider.querySelectorAll('.featured-slide'));
             const prevBtn = slider.parentElement.querySelector('[data-slider-prev]');
             const nextBtn = slider.parentElement.querySelector('[data-slider-next]');
 
             if (!track || slides.length < 2) return;
 
+            const firstSlideClone = slides[0].cloneNode(true);
+            firstSlideClone.setAttribute('aria-hidden', 'true');
+            track.appendChild(firstSlideClone);
+            bindShareButtons(firstSlideClone);
+
             let currentIndex = 0;
             const updateSlider = () => {
                 track.style.transform = `translateX(-${currentIndex * 100}%)`;
             };
+            const advanceSlider = () => {
+                if (currentIndex >= slides.length) return;
+                currentIndex += 1;
+                updateSlider();
+            };
+
+            track.addEventListener('transitionend', event => {
+                if (event.target !== track || currentIndex !== slides.length) return;
+
+                track.classList.add('is-resetting');
+                currentIndex = 0;
+                updateSlider();
+                track.offsetHeight;
+                track.classList.remove('is-resetting');
+            });
 
             prevBtn?.addEventListener('click', () => {
                 currentIndex = (currentIndex - 1 + slides.length) % slides.length;
                 updateSlider();
             });
 
-            nextBtn?.addEventListener('click', () => {
-                currentIndex = (currentIndex + 1) % slides.length;
-                updateSlider();
-            });
+            nextBtn?.addEventListener('click', advanceSlider);
 
-            setInterval(() => {
-                currentIndex = (currentIndex + 1) % slides.length;
-                updateSlider();
-            }, 4000);
+            setInterval(advanceSlider, 4000);
 
             updateSlider();
         });

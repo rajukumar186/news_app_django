@@ -116,6 +116,8 @@ INSTALLED_APPS = [
     'main_app',
     'chat', 
     'channels',
+    "news_agent",
+    "rest_framework",
   
 ]
 
@@ -166,6 +168,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     'main_app.middleware.VisitorTrackingMiddleware',
+    
 ]
 
 ROOT_URLCONF = "my_project.urls"

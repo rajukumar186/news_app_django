@@ -1,5 +1,6 @@
 
 from functools import wraps
+import re
 from django.shortcuts import render,redirect,get_object_or_404
 import requests 
 from django.http import JsonResponse
@@ -192,7 +193,7 @@ class AjaxLoginView(auth_views.LoginView):
             return JsonResponse({
                 'success': True,
                 'message': 'Login successful.',
-                'redirect': reverse_lazy('home')
+                # 'redirect': reverse_lazy('home')
             })
         return super().form_valid(form)
 
@@ -381,6 +382,14 @@ def news_detail(request, slug):
     post = get_object_or_404(NewsPost, slug=slug)
     return render(request, 'full_artical.html', {'post': post})
 
+def linkify_text(text):
+  # Regex pattern to find https:// links
+  url_pattern = re.compile(r'(https?://[^\s]+)')
+
+  # Replace with HTML anchor tag
+  return url_pattern.sub(
+      r'<a href="\1" target="_blank" rel="nofollow">\1</a>', text
+  )
 @login_required
 def create_news(request):
     # Optional: Restrict to staff or specific users
@@ -400,7 +409,7 @@ def create_news(request):
                 author=request.user,
                 title=title,
                 category=category,
-                content=content,
+                content=linkify_text(content),
                 image=image
             )
             post.save()
@@ -458,48 +467,7 @@ def superadmin_dashboard(request):
     return render(request, 'superadmin.html', context)
 
 
-# @login_required
-# def profile_view(request):
-#     user_card = IDCard.objects.filter(user=request.user).order_by('-created_at').first()
-#     profile_form = ProfileEditForm(instance=request.user)
 
-#     if request.method == 'POST':
-#         if 'profile_submit' in request.POST:
-#             profile_form = ProfileEditForm(request.POST, instance=request.user)
-#             if profile_form.is_valid():
-#                 profile_form.save()
-#                 messages.success(request, 'Your profile has been updated successfully.')
-#                 return redirect('profile')
-#         else:
-#             form = VideoUploadForm(request.POST, request.FILES)
-#             if form.is_valid():
-#                 video_instance = form.save(commit=False) # Create object but don't save yet
-                
-#                 # 1. Get IP
-#                 client_ip, is_routable = get_client_ip(request)
-#                 video_instance.uploader_ip = client_ip
-                
-#                 # 2. Get Location
-#                 try:
-#                     handler = ipinfo.getHandler(getattr(settings, 'IPINFO_TOKEN', None))
-#                     details = handler.getDetails(client_ip)
-#                     video_instance.uploader_location = f"{details.city}, {details.country_name}"
-#                 except:
-#                     video_instance.uploader_location = "Unknown"
-                
-#                 # 3. Get Device Info
-#                 video_instance.uploader_device = request.META.get('HTTP_USER_AGENT', 'Unknown')
-                
-#                 video_instance.save() # Now save everything to DB
-#                 return redirect('home')
-#     else:
-#         form = VideoUploadForm()
-
-#     return render(request, 'profile.html', {
-#         'form': form,
-#         'profile_form': profile_form,
-#         'user_card': user_card,
-#     })
 @login_required
 def profile_view(request):
     user_card = IDCard.objects.filter(user=request.user).order_by('-created_at').first()
@@ -536,6 +504,7 @@ def profile_view(request):
                 video_instance.uploader_device = request.META.get('HTTP_USER_AGENT', 'Unknown')
                 
                 video_instance.save() # Now save everything to DB
+                messages.success(request, 'Video uploaded successfully.')
                 return redirect('home')
 
     return render(request, 'profile.html', {
@@ -579,12 +548,14 @@ def weather_view(request):
     # 2. Handle GET request (URL query parameter like ?city=Paris)
     elif request.method == "GET":
         city_name = request.GET.get("city")
-
+    print('city_name',city_name)
     # 3. Fallback: If no city was provided via POST or GET, auto-detect from IP
-    if not city_name:
+    if  city_name==None or city_name.strip() == "":
         client_ip = get_client_ip(request)
+        if settings.DEBUG:
+           city_name = "Noida"  # For local testing, default to Delhi  
         city_name = get_city_from_ip(client_ip)
-
+    print(city_name)
     city_name = (city_name or "Delhi").strip()
     cache_key = f"weather_data:{city_name.lower()}"
     cached_context = cache.get(cache_key)

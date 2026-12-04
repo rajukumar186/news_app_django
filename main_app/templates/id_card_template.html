@@ -23,6 +23,24 @@
         gap: 25px;
         flex-wrap: wrap;
         justify-content: center;
+        align-items: center;
+    }
+
+    .preview-container .card-print-page {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+    }
+
+    .preview-container .id-card {
+        width: var(--card-width);
+        height: var(--card-height);
+        min-width: var(--card-width);
+        max-width: var(--card-width);
+        min-height: var(--card-height);
+        max-height: var(--card-height);
+        flex: 0 0 var(--card-width);
     }
 
     /* CR80 Portrait Card Wrapper */
@@ -304,13 +322,47 @@
         margin: 10mm;
     }
 
-    /* Prevent any accidental page breaks inside your card wrapper */
-    .card-print-wrapper {
+    /* Print each side on its own page and center it within the printable area. */
+    #id-card-container {
+        display: block;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+
+    #id-card-container .card-print-page {
+        width: 100%;
+        height: 277mm;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         page-break-inside: avoid;
         break-inside: avoid;
-        display: flex;
-        gap: 10mm; /* Space between front and back */
-        align-items: center;
+        page-break-after: always;
+        break-after: page;
+    }
+
+    #id-card-container .card-print-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+    }
+
+    #id-card-container *,
+    #id-card-container *::before,
+    #id-card-container *::after {
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+
+    #id-card-container .id-card {
+        width: 54mm !important;
+        height: 85.6mm !important;
+        min-width: 54mm !important;
+        max-width: 54mm !important;
+        min-height: 85.6mm !important;
+        max-height: 85.6mm !important;
+        flex: 0 0 54mm;
+        box-sizing: border-box;
     }
 
     /* Hide the print button when printing */
@@ -325,10 +377,11 @@
 {% block content %}
 <div class="id-card-wrapper">
 
-    <div class="preview-container">
+    <div class="preview-container" id="id-card-container">
 
         <!-- ================= FRONT SIDE (Portrait) ================= -->
-        <div class="id-card id-card-front">
+        <div class="card-print-page">
+          <div class="id-card id-card-front">
             <div class="card-header">
                 <h3>The People's Era</h3>
                 <span>Official Press Media</span>
@@ -353,11 +406,13 @@
             <div class="card-footer">
                 Authorized Press &bull; <a href="https://www.thepeoplesera.com" target="_blank">www.thepeoplesera.com</a>
             </div>
+          </div>
         </div>
 
 
         <!-- ================= BACK SIDE (Portrait) ================= -->
-        <div class="id-card id-card-back">
+        <div class="card-print-page">
+          <div class="id-card id-card-back">
             <div class="card-back-header">
                 Identity Verification
             </div>
@@ -401,6 +456,7 @@
             <div class="card-footer">
                 Website: <a href="https://www.thepeoplesera.com" target="_blank">www.thepeoplesera.com</a>
             </div>
+          </div>
         </div>
 
     </div>
