@@ -1681,6 +1681,10 @@ def _meta_oauth_redirect_uri(request):
 @user_passes_test(is_superuser)
 @require_POST
 def start_meta_oauth(request):
+    print("Starting Meta OAuth flow...")
+    print(settings.META_APP_ID, settings.META_APP_SECRET, settings.META_OAUTH_REDIRECT_URI)
+
+
     if not settings.META_APP_ID or not settings.META_APP_SECRET or not settings.META_OAUTH_REDIRECT_URI:
         messages.error(
             request,

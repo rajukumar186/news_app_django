@@ -293,21 +293,15 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATIC_URL = "/static/"
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage' 
 
-
- 
-IG_USER_ID = os.environ.get("IG_USER_ID", "")
-META_ACCESS_TOKEN = os.environ.get("META_ACCESS_TOKEN", "")
 META_APP_ID = os.environ.get("META_APP_ID", "")
 META_APP_SECRET = os.environ.get("META_APP_SECRET", "")
+
 META_OAUTH_REDIRECT_URI = os.environ.get("META_OAUTH_REDIRECT_URI", "")
 META_OAUTH_SCOPES = os.environ.get(
     "META_OAUTH_SCOPES",
     "pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish",
-)
-FB_PAGE_ID = os.environ.get("FB_PAGE_ID", "")
-FB_PAGE_ACCESS_TOKEN = os.environ.get("FB_PAGE_ACCESS_TOKEN", "")
-YT_TOKEN_FILE = os.environ.get("YT_TOKEN_FILE", str(BASE_DIR / "yt_token.json"))
+) 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 X_BEARER_TOKEN = os.environ.get("X_BEARER_TOKEN", "")
