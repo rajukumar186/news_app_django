@@ -9,6 +9,31 @@ from datetime import datetime
 
 from my_project import settings
 
+class MetaTokenConfig(models.Model):
+    label = models.CharField(max_length=100, default="Primary Meta Config")
+    app_id = models.CharField(max_length=100, blank=True, default="")
+    app_secret = models.CharField(max_length=255, blank=True, default="")
+    meta_access_token = models.TextField(blank=True)
+    fb_page_id = models.CharField(max_length=100, blank=True)
+    fb_page_access_token = models.TextField(blank=True)
+    ig_user_id = models.CharField(max_length=100, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    last_refreshed_at = models.DateTimeField(null=True, blank=True)
+    updated_by = models.ForeignKey(
+        getattr(settings, "AUTH_USER_MODEL", "auth.User"),
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="meta_token_updates",
+    )
+
+    class Meta:
+        verbose_name = "Meta Token Configuration"
+        verbose_name_plural = "Meta Token Configurations"
+
+    def __str__(self):
+        return f"{self.label} (Page: {self.fb_page_id or 'N/A'})"
+    
 class VisitorLog(models.Model):
     ip_address = models.GenericIPAddressField()
     page_visited = models.CharField(max_length=255)

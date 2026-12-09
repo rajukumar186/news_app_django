@@ -38,8 +38,8 @@ from main_app.pwa import service_worker, web_manifest
 urlpatterns = [ 
     path('manifest.webmanifest', web_manifest, name='pwa_manifest'),
     path('service-worker.js', service_worker, name='service_worker'),
-   
-    
+    path("publish/", views.publish_view, name="publish"),
+  
     path('toggle-theme/', views.toggle_theme, name='toggle_theme'),
     path('superadmin/', views.superadmin_dashboard, name='superadmin'),
     path('profile/', views.profile_view, name='profile'),
@@ -87,6 +87,10 @@ urlpatterns = [
     path('user-manual/', views.user_manual_view, name='user_manual'),
     # super admin dashboard and dynamic model management
     path('secure-portal/dashboard/', custom_super_admin_dashboard, name='custom_admin_dashboard'),
+    path("superadmin/meta-token/", views.superuser_meta_token_view, name="superuser_meta_token"),
+    path("superadmin/meta-token/connect/", views.start_meta_oauth, name="meta_oauth_start"),
+    path("superadmin/meta-token/callback/", views.meta_oauth_callback, name="meta_oauth_callback"),
+        
     path('secure-portal/<str:model_name>/', dynamic_model_list, name='dynamic_model_list'),
     path('secure-portal/<str:model_name>/add/', dynamic_model_create, name='dynamic_model_create'),
     path('secure-portal/<str:model_name>/edit/<str:pk>/', dynamic_model_edit, name='dynamic_model_edit'),

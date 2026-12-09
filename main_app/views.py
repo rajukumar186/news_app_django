@@ -1,5 +1,6 @@
 
 from functools import wraps
+from urllib.parse import urlencode
 from django.shortcuts import render,redirect,get_object_or_404
 import requests 
 from django.http import JsonResponse
@@ -29,7 +30,7 @@ from django.contrib.sites.shortcuts import get_current_site
 from django.contrib.auth import login as auth_login, logout
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.views import PasswordResetConfirmView
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.core.cache import cache
 from django.contrib.auth.views import PasswordResetDoneView 
 import yfinance as yf
@@ -106,7 +107,15 @@ def custom_super_admin_dashboard(request):
             'initial_chat_messages': initial_chat_messages,
         }
     
-    return render(request, 'admin/custom_dashboard.html', {'context': context})
+    return render(request, 'admin/custom_dashboard.html', {
+        'context': context,
+        'meta_config': get_active_meta_config(),
+        'meta_oauth_configured': bool(
+            settings.META_APP_ID
+            and settings.META_APP_SECRET
+            and settings.META_OAUTH_REDIRECT_URI
+        ),
+    })
 
 @superuser_required
 def dynamic_model_list(request, model_name):
@@ -1587,3 +1596,209 @@ def custom_logout_view(request):
     response['Pragma'] = 'no-cache'
     response['Expires'] = '0'
     return response
+
+
+# FOR AUTO POST PUBLISHING IN SOCIAL MEDIA
+import os
+from .forms import IMAGE_EXTS, SocialPublishForm, VIDEO_EXTS
+from .social_publisher import (
+    build_final_caption,
+    build_public_media_url,
+    cleanup_files,
+    publish_image_to_facebook,
+    publish_image_to_instagram,
+    publish_video_to_facebook_reel,
+    publish_video_to_instagram_reel,
+    publish_video_to_youtube,
+    save_temp_upload,
+)
+
+
+def publish_view(request):
+    results = None
+    if request.method == "POST":
+        form = SocialPublishForm(request.POST, request.FILES)
+        if form.is_valid():
+            raw_path = save_temp_upload(form.cleaned_data["media_file"])
+            try:
+                ext = os.path.splitext(raw_path)[1].lstrip(".").lower()
+                final_caption = build_final_caption(
+                    form.cleaned_data["caption"],
+                    form.cleaned_data["hashtags"],
+                )
+
+                if ext in VIDEO_EXTS:
+                    public_video_url = build_public_media_url(raw_path)
+                    yt_id = publish_video_to_youtube(
+                        raw_path, form.cleaned_data["caption"], final_caption
+                    )
+                    ig_id = publish_video_to_instagram_reel(public_video_url, final_caption)
+                    fb_id = publish_video_to_facebook_reel(raw_path, final_caption)
+                    results = {
+                        "media_type": "video",
+                        "youtube_id": yt_id,
+                        "instagram_id": ig_id,
+                        "facebook_id": fb_id,
+                    }
+                elif ext in IMAGE_EXTS:
+                    public_image_url = build_public_media_url(raw_path)
+                    ig_id = publish_image_to_instagram(public_image_url, final_caption)
+                    fb_id = publish_image_to_facebook(raw_path, final_caption)
+                    results = {
+                        "media_type": "image",
+                        "instagram_id": ig_id,
+                        "facebook_id": fb_id,
+                    }
+            finally:
+                cleanup_files(raw_path)
+    else:
+        form = SocialPublishForm()
+
+    return render(request, "publish.html", {"form": form, "results": results})
+
+
+
+from .meta_token_service import (
+    GRAPH_VERSION,
+    get_active_meta_config,
+    get_or_create_meta_config,
+    refresh_meta_token_in_db,
+)
+
+
+def is_superuser(user):
+    return bool(user and user.is_active and user.is_superuser)
+
+
+def _meta_oauth_redirect_uri(request):
+    configured_uri = settings.META_OAUTH_REDIRECT_URI.strip()
+    if configured_uri:
+        return configured_uri
+    return request.build_absolute_uri(reverse("meta_oauth_callback"))
+
+
+@login_required
+@user_passes_test(is_superuser)
+@require_POST
+def start_meta_oauth(request):
+    if not settings.META_APP_ID or not settings.META_APP_SECRET or not settings.META_OAUTH_REDIRECT_URI:
+        messages.error(
+            request,
+            "Set META_APP_ID, META_APP_SECRET, and META_OAUTH_REDIRECT_URI in the server environment first.",
+        )
+        return redirect("custom_admin_dashboard")
+
+    state = secrets.token_urlsafe(32)
+    redirect_uri = _meta_oauth_redirect_uri(request)
+    request.session["meta_oauth_state"] = state
+    request.session["meta_oauth_redirect_uri"] = redirect_uri
+    scopes = [scope.strip() for scope in settings.META_OAUTH_SCOPES.split(",") if scope.strip()]
+    authorization_url = "https://www.facebook.com/v26.0/dialog/oauth?" + urlencode({
+        "client_id": settings.META_APP_ID,
+        "redirect_uri": redirect_uri,
+        "state": state,
+        "scope": ",".join(scopes),
+        "response_type": "code",
+    })
+    return redirect(authorization_url)
+
+
+@login_required
+@user_passes_test(is_superuser)
+def meta_oauth_callback(request):
+    expected_state = request.session.pop("meta_oauth_state", None)
+    redirect_uri = request.session.pop("meta_oauth_redirect_uri", None)
+    received_state = request.GET.get("state", "")
+    if not expected_state or not secrets.compare_digest(expected_state, received_state):
+        messages.error(request, "Meta authorization could not be verified. Please try again.")
+        return redirect("custom_admin_dashboard")
+
+    if request.GET.get("error"):
+        messages.error(request, "Meta authorization was cancelled or denied.")
+        return redirect("custom_admin_dashboard")
+
+    authorization_code = request.GET.get("code", "").strip()
+    if not authorization_code or not redirect_uri:
+        messages.error(request, "Meta did not return an authorization code. Please try again.")
+        return redirect("custom_admin_dashboard")
+
+    try:
+        token_response = requests.get(
+            f"https://graph.facebook.com/{GRAPH_VERSION}/oauth/access_token",
+            params={
+                "client_id": settings.META_APP_ID,
+                "client_secret": settings.META_APP_SECRET,
+                "redirect_uri": redirect_uri,
+                "code": authorization_code,
+            },
+            timeout=30,
+        )
+        token_data = token_response.json()
+        if not token_response.ok or not token_data.get("access_token"):
+            raise RuntimeError("Meta did not return an access token.")
+
+        refreshed_config, _ = refresh_meta_token_in_db(
+            config=get_active_meta_config(),
+            user=request.user,
+            seed_token=token_data["access_token"],
+        )
+        messages.success(
+            request,
+            f"Meta account connected. Token expires at {refreshed_config.expires_at}.",
+        )
+    except Exception as exc:
+        messages.error(request, f"Could not complete Meta authorization: {exc}")
+
+    return redirect("custom_admin_dashboard")
+
+
+@login_required
+@user_passes_test(is_superuser)
+def superuser_meta_token_view(request):
+    config = get_active_meta_config()
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        label = request.POST.get("label", "").strip() or (config.label if config else "Primary Meta Config")
+        app_id = "" if settings.META_APP_ID else request.POST.get("app_id", "").strip()
+        app_secret = "" if settings.META_APP_SECRET else request.POST.get("app_secret", "").strip()
+        fb_page_id = request.POST.get("fb_page_id", "").strip()
+        ig_user_id = request.POST.get("ig_user_id", "").strip()
+        manual_token = request.POST.get("meta_access_token", "").strip()
+
+        if action in ("generate", "refresh"):
+            try:
+                refreshed_cfg, created = refresh_meta_token_in_db(
+                    config=config,
+                    user=request.user,
+                    seed_token=manual_token or None,
+                    app_id=app_id,
+                    app_secret=app_secret,
+                    label=label,
+                    fb_page_id=fb_page_id,
+                    ig_user_id=ig_user_id,
+                )
+                verb = "Generated and saved long-lived Meta token" if (action == "generate" or created) else "Refreshed Meta token"
+                messages.success(
+                    request,
+                    f"{verb} in database. Expires at: {refreshed_cfg.expires_at}",
+                )
+            except Exception as exc:
+                messages.error(request, f"Token {action} failed: {exc}")
+        else:
+            saved_cfg, created = get_or_create_meta_config(
+                config_id=config.pk if config else None,
+                label=label,
+                app_id=app_id,
+                app_secret=app_secret,
+                meta_access_token=manual_token,
+                fb_page_id=fb_page_id,
+                ig_user_id=ig_user_id,
+                user=request.user,
+            )
+            verb = "Created new Meta token record" if created else "Updated existing Meta token record"
+            messages.success(request, f"{verb} (#{saved_cfg.pk}) in database.")
+
+        return redirect("custom_admin_dashboard")
+
+    return custom_super_admin_dashboard(request)

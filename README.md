@@ -166,6 +166,10 @@ SITE_URL=https://thepeoplesera.com
 CSRF_TRUSTED_ORIGINS=https://thepeoplesera.com,https://www.thepeoplesera.com
 DATABASE_URL=postgres://user:password@host:5432/dbname
 REDIS_URL=redis://127.0.0.1:6379/1
+META_APP_ID=
+META_APP_SECRET=
+META_OAUTH_REDIRECT_URI=https://thepeoplesera.com/superadmin/meta-token/callback/
+META_ACCESS_TOKEN=
 NEWS_API_KEY=
 GNEWS_API_KEY=
 GA_MEASUREMENT_ID=
@@ -181,6 +185,9 @@ RESEND_API_KEY=your-resend-api-key
 Notes:
 - `DATABASE_URL` is used in production mode when `DEBUG=False`.
 - `REDIS_URL` is used for production channel layer and caching.
+- `META_APP_ID` and `META_APP_SECRET` are used by the superuser token manager and take precedence over legacy database credentials.
+- `META_OAUTH_REDIRECT_URI` must exactly match the callback URL registered in the Meta app. The superuser must approve the requested permissions during the first connection.
+- The superuser dashboard uses Meta OAuth for first-time connection and stores the resulting long-lived token in `MetaTokenConfig`. `META_ACCESS_TOKEN` remains available as a legacy seed/fallback for existing configurations.
 - Never commit your real `.env` file to GitHub.
 
 ## Production Deployment

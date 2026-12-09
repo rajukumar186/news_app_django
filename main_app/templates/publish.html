@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Auto-Publish News Post | The People's Era{% endblock %}
+
+{% block container_class %}stock-page-layout{% endblock %}
+
+{% block extra_css %}
+.publish-wrapper {
+    max-width: 720px;
+    margin: 10px auto 30px;
+}
+
+.publish-card {
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    box-shadow: 0 8px 24px var(--shadow);
+    padding: 28px;
+}
+
+.publish-header {
+    border-bottom: 2px solid var(--primary-color);
+    padding-bottom: 12px;
+    margin-bottom: 22px;
+}
+
+.publish-header h1 {
+    font-size: 1.45rem;
+    font-weight: 800;
+    color: var(--text-main);
+    margin-bottom: 4px;
+}
+
+.publish-header p {
+    font-size: 0.88rem;
+    color: var(--text-muted);
+    margin: 0;
+}
+
+.publish-mode-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    padding: 5px 12px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    border-radius: 999px;
+    background: var(--primary-soft);
+    color: var(--primary-color);
+    border: 1px solid rgba(180, 10, 10, 0.22);
+}
+
+body.dark-mode .publish-mode-badge {
+    background: rgba(180, 10, 10, 0.18);
+    color: #fca5a5;
+    border-color: rgba(248, 113, 113, 0.3);
+}
+
+.publish-field {
+    margin-bottom: 18px;
+}
+
+.publish-field label {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-main);
+    margin-bottom: 7px;
+}
+
+.publish-field input[type="text"],
+.publish-field input[type="file"],
+.publish-field textarea {
+    width: 100%;
+    padding: 11px 14px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-color);
+    color: var(--text-main);
+    font-size: 0.92rem;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.publish-field input[type="text"]:focus,
+.publish-field input[type="file"]:focus,
+.publish-field textarea:focus {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px rgba(180, 10, 10, 0.12);
+}
+
+.publish-field textarea {
+    min-height: 110px;
+    resize: vertical;
+}
+
+.publish-hint {
+    display: block;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-top: 5px;
+}
+
+.publish-submit-btn {
+    width: 100%;
+    padding: 13px 18px;
+    border: none;
+    background: var(--primary-color);
+    color: #ffffff;
+    font-size: 0.95rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: filter 0.2s ease, transform 0.15s ease;
+}
+
+.publish-submit-btn:hover:not(:disabled) {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+}
+
+.publish-submit-btn:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+.errorlist {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+    color: #dc2626;
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.publish-result-box {
+    margin-top: 22px;
+    padding: 16px 18px;
+    border-left: 4px solid #16a34a;
+    background: rgba(22, 163, 74, 0.08);
+    color: var(--text-main);
+}
+
+.publish-result-box h3 {
+    font-size: 1rem;
+    font-weight: 800;
+    color: #16a34a;
+    margin-bottom: 8px;
+}
+
+.publish-result-box ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 0.88rem;
+}
+
+.publish-result-box li {
+    margin-bottom: 4px;
+}
+
+@media (max-width: 640px) {
+    .publish-card {
+        padding: 18px;
+    }
+}
+{% endblock %}
+
+{% block content %}
+<div class="publish-wrapper">
+    <div class="publish-card">
+        <div class="publish-header">
+            <h1>Auto-Publish News Post</h1>
+            <p>Videos publish to YouTube, Instagram Reels &amp; Facebook Reels; images publish to Instagram &amp; Facebook Photos. Temporary files are deleted automatically afterward.</p>
+            <div class="publish-mode-badge" id="detectedModeBadge">
+                <i class="fa-solid fa-circle-info"></i>
+                <span id="detectedModeText">Mode: Select a video or image to auto-detect API route</span>
+            </div>
+        </div>
+
+        <form method="post" enctype="multipart/form-data" id="publishForm">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="publish-field">
+                    {{ form.non_field_errors }}
+                </div>
+            {% endif %}
+
+            <div class="publish-field">
+                <label for="{{ form.media_file.id_for_label }}">Video or Image</label>
+                {{ form.media_file }}
+                <span class="publish-hint">Videos (MP4, MOV): YouTube, Instagram Reels &amp; Facebook Reels. Images (JPG, JPEG, PNG, WEBP): Instagram &amp; Facebook Photo.</span>
+                {{ form.media_file.errors }}
+            </div>
+
+            <div class="publish-field">
+                <label for="{{ form.caption.id_for_label }}">News Caption</label>
+                {{ form.caption }}
+                {{ form.caption.errors }}
+            </div>
+
+            <div class="publish-field">
+                <label for="{{ form.hashtags.id_for_label }}">Hashtags</label>
+                {{ form.hashtags }}
+                <span class="publish-hint">Brand tags and contact details for thepeoplesera.com will be appended automatically.</span>
+                {{ form.hashtags.errors }}
+            </div>
+
+            <button type="submit" class="publish-submit-btn" id="submitBtn">
+                <i class="fa-solid fa-paper-plane"></i>
+                <span id="submitBtnText">Publish to Social Channels</span>
+            </button>
+        </form>
+
+        {% if results %}
+        <div class="publish-result-box">
+            <h3><i class="fa-solid fa-circle-check"></i> Published Successfully &amp; Temporary File Deleted</h3>
+            <ul>
+                {% if results.media_type == "video" %}
+                    <li><strong>YouTube Video ID:</strong> {{ results.youtube_id }}</li>
+                    <li><strong>Instagram Reel ID:</strong> {{ results.instagram_id }}</li>
+                    <li><strong>Facebook Reel ID:</strong> {{ results.facebook_id }}</li>
+                {% elif results.media_type == "image" %}
+                    <li><strong>Instagram Post ID:</strong> {{ results.instagram_id }}</li>
+                    <li><strong>Facebook Post ID:</strong> {{ results.facebook_id }}</li>
+                {% else %}
+                    {% if results.youtube_id %}<li><strong>YouTube Video ID:</strong> {{ results.youtube_id }}</li>{% endif %}
+                    {% if results.instagram_id %}<li><strong>Instagram ID:</strong> {{ results.instagram_id }}</li>{% endif %}
+                    {% if results.facebook_id %}<li><strong>Facebook ID:</strong> {{ results.facebook_id }}</li>{% endif %}
+                {% endif %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('publishForm');
+    const fileInput = document.getElementById('{{ form.media_file.id_for_label }}');
+    const modeText = document.getElementById('detectedModeText');
+    const submitBtn = document.getElementById('submitBtn');
+    const submitBtnText = document.getElementById('submitBtnText');
+
+    const videoExts = ['mp4', 'mov'];
+    const imageExts = ['jpg', 'jpeg', 'png', 'webp'];
+
+    function updateModeFromFile() {
+        if (!fileInput || !fileInput.files || !fileInput.files.length) {
+            if (modeText) modeText.textContent = 'Mode: Select a video or image to auto-detect API route';
+            if (submitBtnText) submitBtnText.textContent = 'Publish to Social Channels';
+            return;
+        }
+        const fileName = fileInput.files[0].name || '';
+        const ext = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
+
+        if (videoExts.includes(ext)) {
+            if (modeText) modeText.textContent = 'Detected Video: Will publish to YouTube, Instagram Reels & Facebook Reels';
+            if (submitBtnText) submitBtnText.textContent = 'Publish Video to YouTube, Instagram & Facebook';
+        } else if (imageExts.includes(ext)) {
+            if (modeText) modeText.textContent = 'Detected Image: Will publish to Instagram & Facebook Photo (no video conversion)';
+            if (submitBtnText) submitBtnText.textContent = 'Publish Image to Instagram & Facebook';
+        } else {
+            if (modeText) modeText.textContent = 'Unsupported file type: Please choose MP4, MOV, JPG, JPEG, PNG, or WEBP';
+            if (submitBtnText) submitBtnText.textContent = 'Publish to Social Channels';
+        }
+    }
+
+    if (fileInput) {
+        fileInput.addEventListener('change', updateModeFromFile);
+    }
+
+    if (form && submitBtn) {
+        form.addEventListener('submit', () => {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Uploading &amp; Publishing... Please wait</span>';
+        });
+    }
+});
+</script>
+{% endblock %}

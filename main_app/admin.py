@@ -1,12 +1,120 @@
 from django.contrib import admin
+from django.conf import settings
 from .models import VisitorLog, VideoPost
 admin.site.site_header = ""       # Text in the top blue bar
 admin.site.site_title = "Admin Portal"                    # Text in the browser tab
 admin.site.index_title = "Welcome to the Super Admin Dashboard"
 from .models import Promotion
-
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.html import format_html
 from .models import NewsPost,ContactMessage,IDCard,SiteNotice
+from django.contrib import admin, messages
+from django.urls import path
+from .meta_token_service import refresh_meta_token_in_db
+from .models import MetaTokenConfig
+
+
+@admin.register(MetaTokenConfig)
+class MetaTokenConfigAdmin(admin.ModelAdmin):
+    list_display = (
+        "label",
+        "fb_page_id",
+        "ig_user_id",
+        "expires_at",
+        "last_refreshed_at",
+        "updated_by",
+        "refresh_action_link",
+    )
+    readonly_fields = ("last_refreshed_at", "updated_by")
+    actions = ["refresh_selected_tokens"]
+
+    def _is_superuser(self, request) -> bool:
+        return bool(request.user and request.user.is_active and request.user.is_superuser)
+
+    def has_module_permission(self, request):
+        return self._is_superuser(request)
+
+    def has_view_permission(self, request, obj=None):
+        return self._is_superuser(request)
+
+    def has_add_permission(self, request):
+        return self._is_superuser(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self._is_superuser(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return self._is_superuser(request)
+
+    def get_exclude(self, request, obj=None):
+        excluded = list(super().get_exclude(request, obj) or ())
+        if settings.META_APP_ID:
+            excluded.append("app_id")
+        if settings.META_APP_SECRET:
+            excluded.append("app_secret")
+        return excluded
+
+    @admin.action(description="Refresh Meta Access Token now (Superuser only)")
+    def refresh_selected_tokens(self, request, queryset):
+        if not self._is_superuser(request):
+            self.message_user(request, "Only superusers can refresh Meta tokens.", level=messages.ERROR)
+            return
+
+        for obj in queryset:
+            try:
+                refresh_meta_token_in_db(obj, user=request.user)
+                self.message_user(
+                    request,
+                    f"Refreshed '{obj.label}' successfully. New expiry: {obj.expires_at}",
+                    level=messages.SUCCESS,
+                )
+            except Exception as exc:
+                self.message_user(
+                    request,
+                    f"Failed to refresh '{obj.label}': {exc}",
+                    level=messages.ERROR,
+                )
+
+    def refresh_action_link(self, obj):
+        return format_html(
+            '<a class="button" href="{}">Refresh Token</a>',
+            f"{obj.pk}/refresh-token/",
+        )
+
+    refresh_action_link.short_description = "Token Action"
+
+    def get_urls(self):
+        custom_urls = [
+            path(
+                "<int:object_id>/refresh-token/",
+                self.admin_site.admin_view(self.refresh_single_token_view),
+                name="meta_token_config_refresh",
+            ),
+        ]
+        return custom_urls + super().get_urls()
+
+    def refresh_single_token_view(self, request, object_id):
+        if not self._is_superuser(request):
+            self.message_user(request, "Permission denied: superuser required.", level=messages.ERROR)
+            return redirect("admin:index")
+
+        obj = get_object_or_404(MetaTokenConfig, pk=object_id)
+        if request.method != "POST":
+            return render(request, "admin/meta_token_refresh_confirmation.html", {"config": obj})
+
+        try:
+            refresh_meta_token_in_db(obj, user=request.user)
+            self.message_user(
+                request,
+                f"Meta token refreshed and saved for '{obj.label}'.",
+                level=messages.SUCCESS,
+            )
+        except Exception as exc:
+            self.message_user(request, f"Refresh failed: {exc}", level=messages.ERROR)
+
+        return redirect("admin:main_app_metatokenconfig_changelist")
+
+
 
 @admin.register(ContactMessage)
 class ContactMessageAdmin(admin.ModelAdmin):

@@ -12,6 +12,33 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 from django.contrib.auth import get_user_model
 from .models import IDCard
+ 
+
+VIDEO_EXTS = {"mp4", "mov"}
+IMAGE_EXTS = {"jpg", "jpeg", "png", "webp"}
+ALLOWED_EXTS = VIDEO_EXTS | IMAGE_EXTS
+
+
+class SocialPublishForm(forms.Form):
+    media_file = forms.FileField(label="Video or Image")
+    caption = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 3, "placeholder": "Write news caption..."}),
+        max_length=1500,
+    )
+    hashtags = forms.CharField(
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "#ThePeoplesEra #BreakingNews"}),
+    )
+
+    def clean_media_file(self):
+        f = self.cleaned_data["media_file"]
+        ext = f.name.rsplit(".", 1)[-1].lower() if "." in f.name else ""
+        if ext not in ALLOWED_EXTS:
+            raise forms.ValidationError(
+                "Upload a video (MP4, MOV) or image (JPG, JPEG, PNG, WEBP)."
+            )
+        return f
+
 User = get_user_model()
 class VideoUploadForm(forms.ModelForm):
     class Meta:

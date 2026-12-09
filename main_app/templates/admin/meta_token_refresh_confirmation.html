@@ -1,0 +1,13 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<div id="content-main">
+    <h1>Refresh Meta access token</h1>
+    <p>Refresh the Meta access token for {{ config.label }}?</p>
+    <form method="post">
+        {% csrf_token %}
+        <button type="submit" class="default">Refresh token</button>
+        <a href="{% url 'admin:main_app_metatokenconfig_changelist' %}">Cancel</a>
+    </form>
+</div>
+{% endblock %}
